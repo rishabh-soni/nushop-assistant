@@ -7,29 +7,88 @@ from src.main import answer
 from src.model import Interpretation
 
 
+def intent(**fields):
+    defaults = dict(intent="search", category=None, attributes=[], exclude=[], size=None,
+                    waist=None, inseam=None, max_price=None, strict_max=False,
+                    min_price=None, simple=False, topic=None)
+    return Interpretation(**(defaults | fields))
+
+
 @patch("src.model.propose")
 class HybridTests(unittest.TestCase):
     def test_direct_queries_skip_model(self, propose):
         for text in ["navy shirt L under 1500", "is delivery free", "where is my order",
-                     "are returns free?", "shirt size M and XL", "purple cotton dress"]:
+                     "are returns free?", "shirt size M and XL"]:
             self.assertEqual(answer(text, "local"), answer(text))
         propose.assert_not_called()
 
-    def test_rewrite_must_preserve_constraints(self, propose):
-        text = "Could you find black dresses in M under 3000?"
-        for phrase in ["black dress M", "black dress L under 3000", "dress M under 3000",
-                       "black dress M up to 3000", "black dress M over 3000"]:
-            propose.return_value = Interpretation(intent="search", phrase=phrase)
-            self.assertEqual(answer(text, "local").kind, "clarify")
-        propose.return_value = Interpretation(intent="search", phrase="black dress M under 3000")
-        self.assertEqual(answer(text, "local").rows, answer(propose.return_value.phrase).rows)
+    def test_open_categories_without_recognised_filters(self, propose):
+        for category in ["backpack", "windbreaker", "moccasins", "scarf", "raincoat"]:
+            with self.subTest(category=category):
+                text = f"Do you sell {category}?"
+                propose.return_value = intent(category=category)
+                result = answer(text, "local")
+                propose.assert_called_with(text, "local")
+                self.assertEqual(result.kind, "unavailable")
+                self.assertIn(category, result.message)
+                self.assertEqual(result.rows, [])
 
-    def test_exclusion_cannot_disappear(self, propose):
-        propose.return_value = Interpretation(intent="search", phrase="kurta")
-        self.assertFalse(answer("Could I see kurtas without embroidery?", "local").rows)
+    def test_compound_is_not_base_category(self, propose):
+        propose.return_value = intent(category="t-shirt", size="L", max_price=1000, strict_max=True)
+        for word in ["tshirt", "T-shirt", "t shirt", "T-shirts"]:
+            result = answer(f"I want a {word} L under 1000", "local")
+            self.assertEqual(result.kind, "unavailable")
+            self.assertIn("₹700", result.message)
+            self.assertIn("₹999", result.message)
+            self.assertIn("switch", result.message)
+            self.assertFalse(result.rows)
+
+    def test_no_alternative_if_outside_budget(self, propose):
+        propose.return_value = intent(category="t-shirt")
+        reply = answer("tshirt L under 600", "local")
+        self.assertEqual(reply.kind, "unavailable")
+        self.assertNotIn("switch", reply.message)
+
+    def test_repeated_model_fields_are_displayed_once(self, propose):
+        propose.return_value = intent(category="hoodie", attributes=["burgundy", "hoodie", "burgundy"])
+        reply = answer("a burgundy hoodie in L", "local")
+        summary = reply.message.splitlines()[0]
+        self.assertEqual(summary, "hoodie · burgundy · size L")
+        self.assertFalse(reply.rows)
+
+    def test_unlisted_attributes(self, propose):
+        for term in ["purple", "wool", "velvet", "waterproof"]:
+            propose.return_value = intent(category="dress", attributes=[term])
+            result = answer(f"{term} dress in M", "local")
+            self.assertEqual(result.kind, "unavailable")
+            self.assertIn(term, result.message)
+            self.assertFalse(result.rows)
+
+    def test_cannot_invent_details_or_replace_categories(self, propose):
+        for reply in [intent(category="dress", size="XL"), intent(category="pants"),
+                      intent(category="dress", attributes=["magenta"]),
+                      intent(category="dress", max_price=3500)]:
+            propose.return_value = reply
+            result = answer("Could I see black dresses in M under 3000?", "local")
+            self.assertEqual(result.kind, "clarify")
+            self.assertFalse(result.rows)
+
+    def test_preserve_price_boundary_and_exclusions(self, propose):
+        propose.return_value = intent(category="dress", max_price=3000, strict_max=False)
+        rows = answer("Could I see black dresses in M under 3000?", "local").rows
+        self.assertEqual([r["price"] for r in rows], [2899])
+        propose.return_value = intent(category="kurta")
+        rows = answer("Could I see kurtas without embroidery?", "local").rows
+        self.assertTrue(rows)
+        self.assertTrue(all(r["facts"]["work"] in {"plain", "printed"} for r in rows))
+
+    def test_clarify_and_empty_are_distinct(self, propose):
+        propose.return_value = intent(intent="clarify")
+        self.assertEqual(answer("Something nice", "local").kind, "clarify")
+        self.assertEqual(answer("navy shirt L under 1500", "local").kind, "empty")
 
     def test_section_is_local(self, propose):
-        propose.return_value = Interpretation(intent="policy", phrase="delivery charges")
+        propose.return_value = intent(intent="policy", topic="delivery charges")
         self.assertEqual(answer("Is postage included?", "local").source, answer("is delivery free").source)
 
     def test_failure_does_not_fabricate(self, propose):
@@ -38,4 +97,4 @@ class HybridTests(unittest.TestCase):
         self.assertIn("unavailable", reply.route)
         self.assertEqual(reply.kind, "clarify")
         with self.assertRaises(ValidationError):
-            Interpretation.model_validate({"intent": "search", "phrase": "dress", "price": 10})
+            intent(category="shirt", price=10)

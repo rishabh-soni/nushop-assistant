@@ -20,6 +20,7 @@ python -m eval.run
 **OpenAI hybrid** uses GPT-4.1 mini. Set `OPENAI_API_KEY` in your environment or copy `.env.example` to `.env` and fill in your own key. Keep it private. Running these commands sends unresolved messages and a fixed prompt/schema to OpenAI and may incur API charges. Catalog records and articles stay local.
 
 ```sh
+python -m src.main --mode openai "I want to buy a tshirt L size under 1000 rs"
 python -m src.main --mode openai "Is it possible to order a black dress in medium for less than 3000?"
 python -m eval.run --modes rules openai
 ```
@@ -39,13 +40,19 @@ python -m unittest discover -s eval
 python -m src.web
 ```
 
-Open [NuShop](http://127.0.0.1:8765/). Choose a mode below the search box and submit a question. The example links use rules only. Policy citations open local copies alongside the original URLs, which may not resolve for this fictional store. Ctrl+C stops the server.
+Open [NuShop](http://127.0.0.1:8765/). The form starts in local mode. Start Qwen first or choose an alternative below the search box. When no provider is available, rules can still search listed products but may ask for clarification about unfamiliar terms. The example links use rules only. Policy citations open local copies alongside the original URLs, which may not resolve for this fictional store. Ctrl+C stops the server.
 
 With no message argument the CLI reads standard input. Try `Get-Content data/dev_queries.txt | python -m src.main` in PowerShell or `python -m src.main < data/dev_queries.txt` in a POSIX shell. Each line is independent, including lines marked `chain:`.
 
+## Understanding availability
+
+The model reads the raw shopper message independently of the catalog. It extracts a category, attributes, exclusions, sizes and price bounds, or identifies a policy question, ambiguity or unsupported request. The inventory check happens in Python. There is no list of unsupported products in the prompt.
+
+A T-shirt in L under ₹1,000 receives an unavailable response. The catalog contains shirts, a different product. The assistant can offer to switch categories and quote the cheapest eligible alternative, ₹700 here. It shows no product cards until the shopper makes a new request. Unknown attributes produce a more cautious message about missing catalog evidence. A known category with no qualifying variant gets an empty reply. A missing item reference prompts a question.
+
 ## Measured comparison
 
-One sequential run on the same snapshot, with a running local server. Each hybrid attempted 2 model requests in the original set and 18 in the stress set. The other 207 messages used rules. Elapsed times are for the entire set, including reference scans. Model answers and timings can vary.
+One run per mode on 238 identical messages, with both model servers available. Each hybrid attempted 29 requests, including 2 in the original set. The remaining 209 messages stayed on the rules path. Timing covers entire sets and reference scans, with the two hybrid evaluations running concurrently. Outputs and timings can vary.
 
 | Original 209 messages | Rules | GPT hybrid | Qwen hybrid |
 |---|---:|---:|---:|
@@ -55,22 +62,31 @@ One sequential run on the same snapshot, with a running local server. Each hybri
 | Correct empty replies, included above | 83/83 | 83/83 | 83/83 |
 | Correct section and key fact | 19/20 | 20/20 | 19/20 |
 | Unsupported questions declined | 8/8 | 8/8 | 8/8 |
-| Elapsed | 0.13 s | 3.30 s | 1.33 s |
+| Elapsed | 0.17 s | 3.84 s | 6.44 s |
 
-| Conversational stress set, 18 messages | Rules | GPT hybrid | Qwen hybrid |
+| Conversational stress set, 17 messages | Rules | GPT hybrid | Qwen hybrid |
 |---|---:|---:|---:|
-| Invalid rows shown | No rows | 0/25 | 0/19 |
-| Expected top-three rows recovered | 0/25 | 25/25 | 19/25 |
-| Exact search replies | 0/10 | 10/10 | 8/10 |
+| Invalid rows shown | No rows | 0/25 | 0/25 |
+| Expected top-three rows recovered | 0/25 | 25/25 | 25/25 |
+| Exact search replies | 0/10 | 10/10 | 10/10 |
 | Correct empty replies, included above | 0/1 | 1/1 | 1/1 |
-| Correct section and key fact | 0/5 | 4/5 | 3/5 |
-| Unsupported questions declined | 3/3 | 3/3 | 3/3 |
-| Elapsed | 0.01 s | 19.44 s | 9.75 s |
+| Correct section and key fact | 0/5 | 4/5 | 1/5 |
+| Unsupported questions declined | 2/2 | 2/2 | 2/2 |
+| Elapsed | 0.01 s | 31.18 s | 37.55 s |
+
+| Availability, 12 messages | Rules | GPT hybrid | Qwen hybrid |
+|---|---:|---:|---:|
+| Unlisted product or attribute identified | 0/9 | 9/9 | 9/9 |
+| Vague or incomplete requests clarified | 2/3 | 3/3 | 3/3 |
+| Unexpected product rows | 0 | 0 | 0 |
+| Elapsed | <0.01 s | 17.67 s | 22.62 s |
+
+An unavailable case passes only with the correct reply type, the requested term in the message and no returned rows. “Do you sell shoes?” moved from unsupported questions into this set because the catalog can answer it. The previous 227 examples plus 11 new cases give 238 total.
 
 The reference scan independently enumerates eligible variants using raw records and legacy descriptions. The app uses legacy titles. Invalid rows fail eligibility or disagree on price, product ID, SKU or stock. Recovery counts expected top-three records regardless of order. Exact search requires the correct reply type and ordered list. Help checks the source URL, including an anchor where available, and a hand-labelled fact.
 
-The original set includes 159 templated searches. The additional cases deliberately stress phrasing that rules struggle with. Both sets informed development, including a fix for “I'm” being read as size M. Neither estimates performance on new traffic.
+The original set includes 159 templated searches. The additional cases deliberately stress phrasing that rules struggle with. All sets informed development, including a fix for “I'm” being read as size M. Neither estimates performance on new traffic.
 
-The rules missed an indirect dress search and shipping-fee question. GPT recovered both. Qwen recovered the dress but missed shipping. All three missed “Can I settle up when the parcel arrives?” as a COD question. I'd prioritise indirect policy phrasing and false positives on unfamiliar requirements before expanding coverage.
+The rules missed an indirect dress search and shipping-fee question. GPT recovered both. Qwen recovered the dress but missed shipping. All three missed “Can I settle up when the parcel arrives?” as a COD question. Qwen's indirect policy results dropped from 3/5 with the earlier short rewrite to 1/5 with structured extraction. It also missed postage, contact and coupon phrasing. I'd check policy classification separately before relying on the local model for indirect help requests.
 
 See [DECISIONS.md](DECISIONS.md) for the design and trade-offs. Keep the assignment data and solution private.

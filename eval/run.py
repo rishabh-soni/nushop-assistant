@@ -174,12 +174,49 @@ def evaluate(mode, extra=False):
         else:
             failures.append(message)
     report("Correct section and key fact", cited, len(questions))
-    unknown = ["Can I rent a suit?", "Can you repair a torn sleeve?", "Do you sell shoes?"] if extra else UNKNOWN
+    unknown = ["Can I rent a suit?", "Can you repair a torn sleeve?"] if extra else UNKNOWN
     missed = [m for m in unknown if ask(m).kind != "unknown"]
     report("Unsupported questions declined", len(unknown) - len(missed), len(unknown))
     print(f"Elapsed {perf_counter() - start:.2f}s. Routes: {dict(routes)}")
     for message in failures + missed:
         print("Review:", message)
+
+
+def availability(mode):
+    # A shopper asking for a concrete product deserves a catalog answer.
+    probes = {
+        "I want to buy a tshirt L size under 1000 rs": "tshirt",
+        "T-shirt in L under 1000": "tshirt",
+        "Do you sell shoes?": "shoe",
+        "red sneakers under 2000": "sneaker",
+        "Looking for a backpack": "backpack",
+        "I'd like a denim jacket": "jacket",
+        "purple cotton dress in M": "purple",
+        "show wool trousers in waist 32": "wool",
+        "Do you have a turquoise shirt?": "turquoise",
+    }
+    vague = ["something nice", "is this available in XL", "show me something"]
+    print(f"\n{mode} / availability")
+    routes = Counter()
+    start = perf_counter()
+    correct = clarified = wrong_rows = 0
+    for text in [*probes, *vague]:
+        reply = answer(text, mode)
+        routes[reply.route] += 1
+        wrong_rows += len(reply.rows)
+        if text in probes:
+            detail = re.sub(r"[ -]", "", reply.message.lower())
+            passed = reply.kind == "unavailable" and probes[text] in detail and not reply.rows
+            correct += passed
+        else:
+            passed = reply.kind == "clarify" and not reply.rows
+            clarified += passed
+        if not passed:
+            print("Review:", text, reply.kind, reply.route)
+    report("Unlisted product or attribute identified", correct, len(probes))
+    report("Ambiguous requests clarified", clarified, len(vague))
+    print("Unexpected rows:", wrong_rows)
+    print(f"Elapsed {perf_counter() - start:.2f}s. Routes: {dict(routes)}")
 
 
 if __name__ == "__main__":
@@ -188,3 +225,4 @@ if __name__ == "__main__":
     for mode in parser.parse_args().modes:
         evaluate(mode)
         evaluate(mode, extra=True)
+        availability(mode)
