@@ -48,30 +48,35 @@ def show_products(rows):
         st.button(label, on_click=toggle_results, width="stretch", key="expand")
 
 
-def show_policy(source):
-    from src.help import INDEX
+def policy_reader():
+    from src.help import INDEX, article_sections
 
-    with st.expander(source.citation()):
-        st.subheader(source.title)
-        sections = [s for s in INDEX.values() if s.article == source.article]
-        for section in sorted(sections, key=lambda s: s.heading != source.heading):
-            st.markdown(f"**{section.heading}**")
-            st.text(section.body)
-    st.caption(f"Article URL · [{source.url}]({source.url})")
+    key = (st.query_params.get("article"), st.query_params.get("section"))
+    source = INDEX.get(key)
+    if source is None:
+        st.warning("This section is not in the current help centre.")
+        return
+    st.title(source.title)
+    st.caption(f"{source.article} · Version {source.version} · Cited section")
+    for section in article_sections(source):
+        if section != source:
+            st.divider()
+        st.subheader(section.heading)
+        st.text(section.body)
+    st.caption(f"Original URL · `{source.url}`")
 
 
-def main():
-    st.set_page_config(page_title="NuShop · Shopping assistant", page_icon="🛍️")
-    require_access()
-
+def assistant():
     from src.main import MODES, answer
 
     state = st.session_state
-    state.setdefault("question", st.query_params.get("q", "")[:400])
+    state.setdefault("question", state.get("last_question", st.query_params.get("q", "")[:400]))
     st.markdown("**NuShop**　 /　 Shopping assistant")
     st.title("What can I help you find?")
-    mode = st.radio("Interpretation", MODES, format_func=LABELS.get, horizontal=True,
+    mode = st.radio("Interpretation", MODES, index=MODES.index(state.get("last_mode", MODES[0])),
+                    format_func=LABELS.get, horizontal=True,
                     label_visibility="collapsed")
+    state.last_mode = mode
     with st.form("search", border=False):
         field, submit = st.columns([4, 1])
         field.text_input("Shop or ask about a policy", key="question", max_chars=400,
@@ -85,6 +90,7 @@ def main():
     # Only explicit searches run the assistant. Reruns reuse this session's answer.
     example = state.pop("run_example", False)
     if submitted or example:
+        state.last_question = state.question
         with st.spinner("Checking NuShop…"):
             state.result = answer(state.question, mode)
         state.expanded = False
@@ -96,8 +102,18 @@ def main():
         if result.rows:
             show_products(result.rows)
         if result.source:
-            show_policy(result.source)
+            s = result.source
+            st.page_link(reader, label=s.citation(), icon=":material/menu_book:",
+                         query_params={"article": s.article, "section": s.heading})
+            st.caption(f"Original URL · `{s.url}`")
 
 
 if __name__ == "__main__":
-    main()
+    st.set_page_config(page_title="NuShop · Shopping assistant", page_icon="🛍️")
+    home = st.Page(assistant, title="Shopping assistant", default=True)
+    reader = st.Page(policy_reader, title="Help centre", url_path="policy")
+    page = st.navigation([home, reader], position="hidden")
+    require_access()
+    if page.url_path == reader.url_path:
+        st.page_link(home, label="← Back to shopping assistant")
+    page.run()

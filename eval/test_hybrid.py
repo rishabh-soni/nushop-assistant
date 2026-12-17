@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
+from src.help import INDEX, TOPICS, policy_section
 from src.main import answer, baseline
 from src.model import Interpretation, ModelError
 
@@ -127,6 +128,42 @@ class HybridTests(unittest.TestCase):
         self.assertTrue(all(r["facts"]["work"] in {"plain", "printed"} for r in result.rows))
         propose.return_value = intent(category="kurta")
         self.assertIn("unverified", answer("kurta without embroidery").route)
+
+    def test_unexplained_requirements_stop_search(self, propose):
+        propose.return_value = intent(category="shirt", size="L", attributes=["navy"],
+                                      max_price=2500, max_operator="<")
+        for requirement in ["a dragon motif", "a concealed zip", "removable cuffs", "UV protection"]:
+            with self.subTest(requirement=requirement):
+                reply = answer(f"navy shirt size L under 2500 with {requirement}")
+                self.assertEqual(reply.kind, "clarify")
+                self.assertFalse(reply.rows)
+                self.assertIn(requirement.split()[-1], reply.message.lower())
+        self.assertTrue(answer("Could you recommend a navy shirt size L under 2500?").rows)
+
+    def test_style_is_not_a_required_catalog_value(self, propose):
+        propose.return_value = intent(attributes=["wedding", "subtle"], simple=True)
+        reply = answer("Suggest something subtle for a wedding")
+        self.assertTrue(reply.rows)
+        self.assertTrue(all(row["facts"].get("embellishment") == "none" for row in reply.rows))
+        propose.return_value = intent(attributes=["lovely"])
+        self.assertEqual(answer("I'd like something lovely").kind, "clarify")
+
+    def test_uncovered_policy_details_are_declined(self, propose):
+        propose.return_value = intent(intent="policy", topic="returns")
+        for message in ["Do returns require an invoice?", "Is a receipt necessary for an exchange?",
+                        "Can I get my refund on a different card?"]:
+            for mode in ("openai", "rules"):
+                self.assertEqual(answer(message, mode).kind, "unknown")
+
+    def test_all_topics_point_to_current_sections(self, propose):
+        choices = Interpretation.model_json_schema()["properties"]["topic"]["anyOf"][0]["enum"]
+        self.assertEqual(set(choices), set(TOPICS))
+        self.assertEqual({policy_section(t) for t in choices}, set(INDEX.values()))
+        self.assertIsNone(policy_section("retired"))
+        propose.return_value = intent(intent="policy", topic="contact")
+        with patch("src.main.lookup", side_effect=AssertionError("topic parsed twice")):
+            reply = answer("I need to speak with a team member")
+        self.assertEqual(reply.source.article, "HC-011")
 
     def test_section_is_local(self, propose):
         propose.return_value = intent(intent="policy", topic="delivery charges")

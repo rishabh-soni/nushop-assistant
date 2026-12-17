@@ -47,7 +47,7 @@ With no message argument, the CLI accepts one question per line from standard in
 
 Run `python -m src.web` from the project root. This starts Streamlit on the original local port. This loopback-only launcher allows local use without a reviewer password. Running `streamlit_app.py` directly requires the reviewer setting below.
 
-Open [the local demo](http://127.0.0.1:8765/). The search button and example buttons use the selected mode. The five cheapest variants appear first. **Show More** reveals every remaining match without another model call. **Show Less** restores the preview. In the CLI, use `python -m src.main --all "kurta in xxl"` for the full list. Select **Rules only** to skip OpenAI. Expand a citation to read the bundled article with the cited section first. The supplied URLs may not resolve for this fictional store. Ctrl+C stops the server.
+Open [the local demo](http://127.0.0.1:8765/). The search button and example buttons use the selected mode. The five cheapest variants appear first. **Show More** reveals every remaining match without another model call. **Show Less** restores the preview. In the CLI, use `python -m src.main --all "kurta in xxl"` for the full list. Select **Rules only** to skip OpenAI. Select the article title to open the cited section first, followed by the rest of the current article. The CLI prints a local file link to the same content in `.nushop-help/`. The supplied URL is retained for reference because the store is fictional. Ctrl+C stops the server.
 
 ### Password-protected Community Cloud demo
 
@@ -63,9 +63,9 @@ Verify the sign-in screen while viewer access is restricted. To allow reviewers 
 
 ## Results
 
-The full offline run covered 238 messages. The smaller comparison used six live GPT-4.1 mini interpretations recorded before the switch to GPT-4.1. The final validator was tested by replaying those responses after a boundary error was found. There is no full 238-message score for the GPT-first path.
+The full offline run covered 238 messages. The smaller comparison used six live GPT-4.1 mini interpretations recorded before the switch to GPT-4.1. Those six responses were replayed after a boundary error was found. There is no full 238-message score for the deployed GPT-4.1 model.
 
-| Six-message check | Rules | GPT with final validation |
+| Earlier six-message check | Rules | GPT with price validation |
 |---|---|---|
 | Black dress, medium, under ₹3,000 | Correct | Corrected comparison, correct item |
 | T-shirt in L under ₹1,000 | Asked to rephrase | Corrected comparison, unavailable |
@@ -77,7 +77,7 @@ The full offline run covered 238 messages. The smaller comparison used six live 
 
 GPT interpreted two strict ceilings as inclusive. The validator now preserves the other filters when the original amount agrees and enforces the explicit comparison. An altered or missing amount triggers fallback. These six development cases expose particular behaviours and cannot estimate general accuracy.
 
-| Full rules evaluation | Result |
+| Offline rules evaluation | Result |
 |---|---:|
 | Invalid rows shown on original searches | 0/520 |
 | Expected rows recovered | 520/521 |
@@ -91,6 +91,6 @@ GPT interpreted two strict ceilings as inclusive. The validator now preserves th
 
 The reference independently enumerates raw variants, using descriptions for sparse options. The app uses legacy titles. Invalid rows disagree on eligibility, price, product ID, SKU or stock. Recovery ignores ordering. Exact replies require the expected type and complete ordered list, including expandable rows. Policy checks compare the section URL and a key phrase. Availability checks require the missing term and zero product rows.
 
-The original set includes 159 templated searches, while the additional cases deliberately test difficult wording. The offline baseline often asks for clarification even when the shopper was specific. Zero invalid rows alone would hide this failure.
+The original set includes 159 templated searches, while the additional cases deliberately test difficult wording. The offline baseline often asks for clarification even when the shopper was specific. In GPT mode, unexplained terms also trigger clarification before the app shows any variants. This protects unfamiliar requirements but can reject harmless wording. Zero invalid rows alone would hide this failure.
 
 See [DECISIONS.md](DECISIONS.md) for the design and trade-offs. Keep the data and solution private.

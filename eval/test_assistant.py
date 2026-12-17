@@ -1,7 +1,10 @@
 import unittest
+from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from src.catalog import ROWS, search
-from src.help import INDEX
+from src.help import INDEX, offline_link
 from src.main import baseline as answer
 from src.query import parse
 
@@ -60,3 +63,12 @@ class AssistantTests(unittest.TestCase):
         reply = answer("Can I return this?")
         self.assertIn("10 days", reply.message)
         self.assertTrue(reply.source.url.endswith("#returning-for-a-refund"))
+
+    def test_cli_links_work_without_a_server(self):
+        with TemporaryDirectory() as tmp:
+            for source in INDEX.values():
+                link = offline_link(source, Path(tmp))
+                target = next(p for p in Path(tmp).iterdir() if p.resolve().as_uri() == link)
+                html = target.read_text(encoding="utf-8")
+                self.assertIn(f"<h2>{escape(source.heading)}</h2><p>{escape(source.body)}</p>", html)
+                self.assertEqual(html.split("<h2>")[1].split("</h2>")[0], escape(source.heading))

@@ -42,15 +42,26 @@ search: include requests for products even if unfamiliar, and suggestions for an
 Preserve compound product types. Use a singular English category except trousers.
 Keep explicitly stated colours, materials, cuts, patterns, occasions, brands and sleeve
 types as separate attributes. Keep multiword values together. Put negatives in exclude.
-Do not turn a mood into a hard budget. simple is for understated styling.
+Include unfamiliar physical requirements even if the store might not carry them.
+Do not turn a mood into a hard budget or a literal attribute. Use only simple=true
+for understated styling. A vague compliment alone needs clarification.
 Use XS/S/M/L/XL etc for letter sizes. A trouser number is waist unless labelled inseam.
 Dimensions are in inches. Only prices go in price fields. Use INR integers even with
 attached units, commas or k notation. Keep the original amount. Under, below and
 less than mean <. Up to, budget and at most mean <=. Over means >. At least means >=.
 Each amount needs its operator. Do not convert currencies or invent a cutoff.
-policy: choose the exact topic. Sending goods back, eligibility and return windows
-are returns. Refund time concerns money reaching the customer after a return.
-Paying when a package arrives is cash on delivery. Unsupported topics are unknown.
+policy: choose the section that answers the specific question. Use unknown if the
+requested detail is outside its scope. Supported topics include:
+- contact: reaching a person, customer support channels, chat, hours and response time.
+- standard delivery: dispatch timing and transit. delivery charges: postage and fees.
+- coupons: applying, combining, stacking and quantity limits. sale coupons applies
+  only to merchandise already marked down.
+- damaged item: wrong or faulty goods, filing claims, evidence and deadlines.
+  damaged item replacement is only for outcomes after filing a claim.
+- returns: eligibility, condition and return windows. exchange: size swaps.
+  start return or start exchange: steps. refund time: money reaching a customer.
+- cash on delivery: paying on arrival. EMI: instalments. payment methods: accepted types.
+Personal order data, return costs, receipt requirements and unsupported services are unknown.
 clarify: missing item reference, conflicting choices or no usable shopping preference.
 unknown: personal tracking, unsupported services, complaints or unrelated questions.
 Use null, [] and false for missing values. Never invent details.
@@ -115,11 +126,41 @@ def mentioned(value, text):
     return bool(parts and re.search(r"\b" + r"[\s-]*".join(parts) + r"(?:s|es)?\b", text))
 
 
+# Only discard conversational words after checking the model's explicit fields.
+CHAT_WORDS = set("""
+could would should will may might shall it its this that these those them us we our
+if possible just really very kindly thanks hello hi hey anything everything few
+like love prefer interested after suitable mind happen d re ve ll
+look looking see seeing browse browsing view find finding check checking pull up
+buy buying shop shopping order ordering sell selling carry offer stock suggest
+recommend recommendable pick choose help let share send give provide options choices
+""".split())
+PRICE_WORDS = {"spend", "spending", "cost", "costs", "ceiling", "limit", "cap", "range"}
+SUBJECTIVE = {"nice", "lovely", "beautiful", "great", "good", "stylish", "pretty"}
+SIMPLE_STYLE = {"understated", "minimal", "minimalist", "simple", "subtle"}
+
+
+def unexplained(words, q):
+    accounted = CHAT_WORDS | SUBJECTIVE | set(q.options.values())
+    if q.minimum is not None or q.maximum is not None:
+        accounted |= PRICE_WORDS
+    if q.simple:
+        accounted |= SIMPLE_STYLE
+    # Unlisted terms already reported as unavailable need no second explanation.
+    for term in filter(None, [q.missing_category, *q.missing_attributes]):
+        parts = re.findall(r"\w+", term)
+        for part in [*parts, "".join(parts)]:
+            accounted.update((part, part + "s", part + "es"))
+    return [w for w in words if w not in accounted and not w.isdecimal()]
+
+
 def validate_search(text, intent):
     """Build the query from model fields. Use known literals only as vetoes."""
     text = text.casefold()
     q = Query(simple=intent.simple)
     category = canonical(intent.category or "")
+    if category in SUBJECTIVE or (q.simple and category in SIMPLE_STYLE):
+        category = ""
     if category in CATEGORIES.values():
         q.include.add(category)
     elif category:
@@ -129,6 +170,8 @@ def validate_search(text, intent):
 
     for raw in intent.attributes:
         term = canonical(raw)
+        if term in SUBJECTIVE or (q.simple and term in SIMPLE_STYLE):
+            continue
         if term == category or term in q.missing_attributes:
             continue
         if term in FIELDS:
@@ -192,4 +235,5 @@ def validate_search(text, intent):
             return None
     if category in CATEGORIES.values() and re.search(r"\b\w+[-‑]" + re.escape(category) + r"s?\b", text):
         return None
+    q.unknown = unexplained(evidence.unknown, q)
     return q

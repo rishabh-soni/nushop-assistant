@@ -1,10 +1,12 @@
 import hashlib
 import os
 import unittest
+from urllib.parse import parse_qsl
 from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
+from src.help import INDEX
 from src.main import answer
 
 
@@ -56,10 +58,31 @@ class StreamlitTests(unittest.TestCase):
             next(b for b in self.app.button if b.label == "Return window").click().run()
             propose.assert_not_called()
         self.assertFalse(self.app.exception)
-        self.assertIn("HC-014", self.app.expander[0].label)
+        self.assertIn("HC-014", self.app.page_link[0].proto.label)
+        link = self.app.page_link[0].proto
+        self.assertEqual(link.page, "policy")
+        self.assertEqual(dict(parse_qsl(link.query_string)),
+                         {"article": "HC-014", "section": "Returning for a refund"})
         self.assertIn("#returning-for-a-refund", self.app.caption[-1].value)
         self.assertIn("How long", self.app.text_input[0].value)
         self.assertFalse(self.app.get("html"))
+
+    def test_all_current_sections_and_stale_links(self):
+        page = AppTest.from_string("from streamlit_app import policy_reader; policy_reader()")
+        with patch("src.main.answer", side_effect=AssertionError("reader ran a search")):
+            for (article, heading), section in INDEX.items():
+                page.query_params.update(article=article, section=heading)
+                page.run()
+                self.assertFalse(page.exception)
+                self.assertEqual(page.subheader[0].value, heading)
+                self.assertEqual(page.text[0].value, section.body)
+                self.assertEqual({t.value for t in page.text},
+                                 {s.body for s in INDEX.values() if s.article == article})
+            for article, heading in [("HC-009", "Overview"), ("HC-014", "missing"), ("../", "Overview")]:
+                page.query_params.update(article=article, section=heading)
+                page.run()
+                self.assertTrue(page.warning)
+                self.assertFalse(page.text)
 
 
 class ReviewerTests(unittest.TestCase):
@@ -79,7 +102,7 @@ class ReviewerTests(unittest.TestCase):
     def assert_locked(self, app):
         self.assertFalse(app.exception)
         self.assertEqual([b.label for b in app.button], ["Open demo"])
-        self.assertFalse(app.radio or app.expander or app.get("html"))
+        self.assertFalse(app.radio or app.page_link or app.get("html"))
         self.assertEqual(app.text_input[0].value, "")
 
     def test_missing_or_invalid_settings_fail_closed(self):
@@ -107,7 +130,7 @@ class ReviewerTests(unittest.TestCase):
         self.assertNotIn("review_password", self.app.session_state)
         self.app.radio[0].set_value("rules").run()
         next(b for b in self.app.button if b.label == "Return window").click().run()
-        self.assertIn("HC-014", self.app.expander[0].label)
+        self.assertIn("HC-014", self.app.page_link[0].proto.label)
         self.assert_locked(AppTest.from_file("../streamlit_app.py").run())
         next(b for b in self.app.button if b.label == "Sign out").click().run()
         self.assert_locked(self.app)

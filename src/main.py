@@ -4,7 +4,7 @@ import sys
 from dataclasses import dataclass, field, replace
 
 from .catalog import CATEGORIES, search
-from .help import Section, lookup, unsupported
+from .help import Section, lookup, offline_link, policy_section, unsupported
 from .model import ModelError, propose, validate_search
 from .query import parse
 
@@ -50,10 +50,10 @@ def fulfill(text, intent):
     if intent.intent == "unknown" or unsupported(text):
         return unknown_reply(text)
     if intent.intent == "policy":
-        section = lookup(intent.topic or "")
+        section = policy_section(intent.topic)
         if section:
             return Answer("help", section.body, source=section)
-        return None
+        return unknown_reply(text)
     query = validate_search(text, intent)
     if query is None:
         return None
@@ -86,7 +86,7 @@ def shopping_reply(text, q):
         # A related category is an explicit offer, never part of the results.
         for name in CATEGORIES.values():
             compact = re.sub(r"[\s-]", "", category).removesuffix("s")
-            if compact.endswith(name.removesuffix("s")) and not q.missing_attributes:
+            if compact.endswith(name.removesuffix("s")) and not (q.missing_attributes or q.unknown):
                 alternative = replace(q, missing_category=None, include=q.include | {name})
                 rows = search(alternative)
                 if rows:
@@ -125,7 +125,12 @@ def display(result, show_all=False):
         print(f"{r['title']} | {options(r)} | ₹{r['price']:,} | stock {r['stock']} "
               f"| {r['product_id']} / {r['sku']}")
     if result.source:
-        print(result.source.citation(), result.source.url, sep="\n")
+        print(result.source.citation())
+        try:
+            print("Read the cited section:", offline_link(result.source))
+        except OSError:
+            print("Could not write a local article. See the bundled data/help_centre folder.")
+        print("Original URL:", result.source.url)
 
 
 if __name__ == "__main__":
