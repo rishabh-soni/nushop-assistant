@@ -50,6 +50,9 @@ priced budget lowest first give options products items what your got there list 
 def parse(text):
     q = Query()
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.lower())
+    text = re.sub(r"\bi['’]m\b", "i am", text)
+    text = re.sub(r"\b(?:won['’]t|doesn['’]t|mustn['’]t|shouldn['’]t|will not|does not|not) "
+                  r"(?:cost |be )?more than\b", "up to", text)
     text = re.sub(r"(?:'|’)s\b", "", text)
     text = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)|₹", " ", text)
     text = re.sub(r"\b(\d+)\.(\d{1,3})k\b", lambda m: m[1] + m[2].ljust(3, "0"), text)

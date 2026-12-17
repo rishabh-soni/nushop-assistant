@@ -1,10 +1,13 @@
 """Compare the public answer with an independent scan of the original records."""
+import argparse
 import json
 import re
+from collections import Counter
 from itertools import product
 from pathlib import Path
+from time import perf_counter
 
-from src.main import answer
+from src.main import MODES, answer
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = json.loads((ROOT / "data/catalog.json").read_text(encoding="utf-8"))
@@ -107,11 +110,42 @@ def report(label, count, total):
     print(f"{label}: {count}/{total} ({count / total:.1%})" if total else f"{label}: no samples")
 
 
-def main():
+def conversational():
+    yield "Could you please pull up black dresses in medium below 3000?", reference("dress", "black", "M", 3000)
+    yield "I'd love to see navy shirts in L under 1500", reference("shirt", "navy", "L", 1500)
+    yield "Do you happen to carry linen shirts?", reference("shirt", fabric="linen")
+    yield "I'm after a maroon kurta that won't cost more than 1400", reference("kurta", "maroon", under=1401)
+    yield "Please suggest a few formal trousers with waist 32", reference("trousers", waist=32, occasion="formal")
+    yield "Would you mind finding a cotton shirt with half sleeves in L?", reference("shirt", size="L", fabric="cotton", sleeve="half")
+    yield "Got anything suitable for a wedding, understated please?", reference("dress", occasion="wedding", embellishment="none")
+    yield "I'm browsing for white shirts, cheapest first", reference("shirt", "white")
+    yield "Let me see some dresses with sequins under 3000", reference("dress", under=3000, embellishment="sequin")
+    yield "Help me pick trousers with waist 34 and inseam 32", reference("trousers", waist=34, inseam=32)
+
+
+PARAPHRASES = {
+    "Is postage included or billed separately?": ("delivery-charges#when-delivery-is-free", "999"),
+    "What is the cut-off to send an outfit back?": ("returns-exchanges#returning-for-a-refund", "10 days"),
+    "Can I settle up when the parcel arrives?": ("cod", "5,000"),
+    "How do I reach a human?": ("contact", "help@nushop.in"),
+    "Can I use two discount codes together?": ("offers-coupons#using-a-coupon", "One coupon"),
+}
+
+
+def evaluate(mode, extra=False):
+    print(f"\n{mode} / {'conversational' if extra else 'original'}")
+    routes = Counter()
+    start = perf_counter()
+
+    def ask(message):
+        result = answer(message, mode)
+        routes[result.route] += 1
+        return result
+
     shown = invalid = exact = empty = correct_empty = possible = recovered = total = 0
     failures = []
-    for message, expected in cases():
-        result = answer(message)
+    for message, expected in (conversational() if extra else cases()):
+        result = ask(message)
         actual = [(r["price"], r["product_id"], r["sku"], r["stock"]) for r in result.rows]
         total += 1
         shown += len(actual)
@@ -131,19 +165,26 @@ def main():
     report("Correct empty replies", correct_empty, empty)
 
     cited = 0
-    for message, (path, phrase) in HELP.items():
-        result = answer(message)
+    questions = PARAPHRASES if extra else HELP
+    for message, (path, phrase) in questions.items():
+        result = ask(message)
         if (result.source and result.source.url == "https://nushop.in/help/" + path
                 and phrase in result.message):
             cited += 1
         else:
             failures.append(message)
-    report("Correct section and key fact", cited, len(HELP))
-    missed = [m for m in UNKNOWN if answer(m).kind != "unknown"]
-    report("Unsupported questions declined", len(UNKNOWN) - len(missed), len(UNKNOWN))
+    report("Correct section and key fact", cited, len(questions))
+    unknown = ["Can I rent a suit?", "Can you repair a torn sleeve?", "Do you sell shoes?"] if extra else UNKNOWN
+    missed = [m for m in unknown if ask(m).kind != "unknown"]
+    report("Unsupported questions declined", len(unknown) - len(missed), len(unknown))
+    print(f"Elapsed {perf_counter() - start:.2f}s. Routes: {dict(routes)}")
     for message in failures + missed:
         print("Review:", message)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=["rules"])
+    for mode in parser.parse_args().modes:
+        evaluate(mode)
+        evaluate(mode, extra=True)

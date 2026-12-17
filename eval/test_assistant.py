@@ -7,6 +7,13 @@ from src.query import parse
 
 
 class AssistantTests(unittest.TestCase):
+    def test_contractions_and_negated_caps(self):
+        query = parse("I'm after a maroon kurta that won't cost more than 1400")
+        self.assertNotIn("size", query.options)
+        self.assertEqual(query.maximum, 1400)
+        self.assertIsNone(query.minimum)
+        self.assertEqual(parse("I’m looking for a shirt in M").options, {"size": "m"})
+
     def test_budget_boundary(self):
         self.assertEqual(answer("navy shirt in L under 1600").kind, "empty")
         self.assertEqual(answer("navy shirt in L up to 1600").rows[0]["price"], 1600)
