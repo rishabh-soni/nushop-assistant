@@ -13,9 +13,14 @@ class Query:
     maximum: int | None = None
     unknown: list = field(default_factory=list)
     simple: bool = False
+    missing_category: str | None = None
+    missing_attributes: list = field(default_factory=list)
 
     def summary(self):
         parts = sorted(self.include) + ["no " + t for t in sorted(self.exclude)]
+        if self.missing_category:
+            parts.insert(0, self.missing_category)
+        parts.extend(self.missing_attributes)
         if self.simple:
             parts.append("plain work or no embellishment")
         parts += [f"{k} {v.upper()}" for k, v in self.options.items()]
@@ -23,7 +28,9 @@ class Query:
             parts.append(f"≥ ₹{self.minimum}")
         if self.maximum is not None:
             parts.append(f"≤ ₹{self.maximum}")
-        return " · ".join(parts + ["in stock", "lowest price first"])
+        if not (self.missing_category or self.missing_attributes):
+            parts.extend(["in stock", "lowest price first"])
+        return " · ".join(parts)
 
 
 ALIASES = {

@@ -71,7 +71,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
         self.render(text, content)
 
-    def render(self, text, content, mode="rules"):
+    def render(self, text, content, mode="local"):
         labels = {"rules": "Rules only", "openai": "Hybrid · GPT-4.1 mini", "local": "Hybrid · Local Qwen"}
         choices = "".join(f'<option value="{k}" {"selected" if k == mode else ""}>{v}</option>'
                           for k, v in labels.items())

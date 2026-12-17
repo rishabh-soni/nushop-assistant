@@ -1,9 +1,9 @@
 import argparse
 import re
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from .catalog import search
+from .catalog import CATEGORIES, search
 from .help import Section, lookup
 from .query import parse
 
@@ -26,7 +26,7 @@ def answer(text, mode="rules"):
     source = lookup(text)
     if source:
         return Answer("help", source.body, source=source)
-    if re.search(r"\b(this|that one|it)\b", text.lower()) and "available" in text.lower():
+    if re.search(r"\b(?:is (?:this|that one|it) available|do you have this)\b", text.lower()):
         return Answer("clarify", "Which item do you mean? Include the product and size in one message.")
     q = parse(text)
     route = "rules"
@@ -43,6 +43,24 @@ def answer(text, mode="rules"):
 
 
 def shopping_reply(text, q):
+    if q.missing_category:
+        category = q.missing_category
+        message = f"{q.summary()}\nI couldn't find “{category}” in this catalog."
+        # A related category is an explicit offer, never part of the results.
+        for name in CATEGORIES.values():
+            compact = re.sub(r"[\s-]", "", category).removesuffix("s")
+            if compact.endswith(name.removesuffix("s")) and not q.missing_attributes:
+                alternative = replace(q, missing_category=None, include=q.include | {name})
+                rows = search(alternative)
+                if rows:
+                    price = rows[0]["price"]
+                    message += (f" Would you like to switch to the {name} category? "
+                                f"Keeping the other filters, prices start at ₹{price:,}.")
+                break
+        return Answer("unavailable", message)
+    if q.missing_attributes:
+        return Answer("unavailable", q.summary() + "\nI couldn't verify a catalog match for "
+                      + ", ".join(q.missing_attributes) + ".")
     if q.unknown:
         if q.include or q.options:
             return Answer("clarify", q.summary() + "\nI couldn't verify these terms: " + ", ".join(q.unknown)

@@ -95,7 +95,7 @@ for n in (2, 4, 5):
 
 
 def search(query):
-    if query.unknown:
+    if query.unknown or query.missing_category or query.missing_attributes:
         return []
     found = [r for r in ROWS if matches(r, query)]
     return sorted(found, key=lambda r: (r["price"], r["product_id"], r["sku"]))
