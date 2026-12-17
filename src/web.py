@@ -52,8 +52,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(400)
             return
         form = parse_qs(self.rfile.read(int(length)).decode(errors="replace"))
-        mode = form.get("mode", ["rules"])[0]
-        text = form.get("q", [""])[0]
+        mode = form.get("mode", ["openai"])[0]
+        text = form.get("example", form.get("q", [""]))[0]
         if mode not in MODES:
             self.send_error(400)
             return
@@ -63,7 +63,8 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         text = parse_qs(url.query).get("q", [""])[0]
         if url.path == "/":
-            content = response(text, "rules") if text else ""
+            # A link can prefill the input. Only an explicit submission runs the model.
+            content = ""
         else:
             content = policy(url.path)
             if not content:
@@ -71,8 +72,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
         self.render(text, content)
 
-    def render(self, text, content, mode="local"):
-        labels = {"rules": "Rules only", "openai": "Hybrid · GPT-4.1 mini", "local": "Hybrid · Local Qwen"}
+    def render(self, text, content, mode="openai"):
+        labels = {"openai": "GPT-4.1 mini", "rules": "Rules only · offline"}
         choices = "".join(f'<option value="{k}" {"selected" if k == mode else ""}>{v}</option>'
                           for k, v in labels.items())
         page = PAGE.substitute(query=escape(text), content=content, choices=choices).encode()

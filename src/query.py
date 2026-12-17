@@ -11,6 +11,8 @@ class Query:
     options: dict = field(default_factory=dict)
     minimum: int | None = None
     maximum: int | None = None
+    amounts: dict = field(default_factory=dict)
+    comparison_corrected: bool = False
     unknown: list = field(default_factory=list)
     simple: bool = False
     missing_category: str | None = None
@@ -54,12 +56,10 @@ priced budget lowest first give options products items what your got there list 
 """.split())
 
 
-def parse(text, *, normalize_currency=True):
+def parse(text):
     q = Query()
     text = text.lower()
-    if normalize_currency:
-        # Offline parsing and independent verification of model prices.
-        text = re.sub(r"(\dk?)\s*(?:rs|inr|rupees?)\b\.?", r"\1 ", text)
+    text = re.sub(r"(\dk?)\s*(?:rs|inr|rupees?)\b\.?", r"\1 ", text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = re.sub(r"\bi['’]m\b", "i am", text)
     text = re.sub(r"\b(?:won['’]t|doesn['’]t|mustn['’]t|shouldn['’]t|will not|does not|not) "
@@ -85,10 +85,14 @@ def parse(text, *, normalize_currency=True):
         value = int(number)
         if op in {"above", "over", "more than", ">", "at least", ">="}:
             value += op not in {"at least", ">="}
-            q.minimum = max(q.minimum, value) if q.minimum is not None else value
+            if q.minimum is None or value > q.minimum:
+                q.minimum = value
+                q.amounts["minimum"] = int(number)
         else:
             value -= op in {"under", "below", "less than", "<", "cheaper than"}
-            q.maximum = min(q.maximum, value) if q.maximum is not None else value
+            if q.maximum is None or value < q.maximum:
+                q.maximum = value
+                q.amounts["maximum"] = int(number)
         return " "
 
     text = re.sub(r"\b(?:that |which )?costs? (?=under|below|less than|up to|more than)", "", text)

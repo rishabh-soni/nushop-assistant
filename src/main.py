@@ -4,10 +4,11 @@ import sys
 from dataclasses import dataclass, field, replace
 
 from .catalog import CATEGORIES, search
-from .help import Section, lookup
+from .help import Section, lookup, unsupported
+from .model import ModelError, propose, validate_search
 from .query import parse
 
-MODES = ("rules", "openai", "local")
+MODES = ("openai", "rules")
 
 
 @dataclass
@@ -19,27 +20,62 @@ class Answer:
     route: str = "rules"
 
 
-def answer(text, mode="rules"):
+def answer(text, mode="openai"):
     text = text.strip()
     if not text or len(text) > 400:
-        return Answer("clarify", "Please enter one question of up to 400 characters.")
+        return Answer("clarify", "Please enter one question of up to 400 characters.", route="input")
+    if mode == "rules":
+        return baseline(text)
+    if mode != "openai":
+        raise ValueError("Unsupported interpretation mode")
+    try:
+        intent = propose(text)
+        result = fulfill(text, intent)
+        if result:
+            if result.route == "rules":
+                result.route = "openai"
+            return result
+        reason = "unverified interpretation"
+    except ModelError as error:
+        reason = str(error)
+    fallback = baseline(text)
+    fallback.route = f"rules ({reason})"
+    return fallback
+
+
+def fulfill(text, intent):
+    if intent.intent == "clarify":
+        return Answer("clarify", "Which item do you mean? Please include the product and filters in one message.")
+    if intent.intent == "unknown" or unsupported(text):
+        return unknown_reply(text)
+    if intent.intent == "policy":
+        section = lookup(intent.topic or "")
+        if section:
+            return Answer("help", section.body, source=section)
+        return None
+    query = validate_search(text, intent)
+    if query is None:
+        return None
+    reply = shopping_reply(text, query)
+    if query.comparison_corrected:
+        reply.route = "openai (comparison corrected)"
+    return reply
+
+
+def baseline(text):
     source = lookup(text)
     if source:
         return Answer("help", source.body, source=source)
     if re.search(r"\b(?:is (?:this|that one|it) available|do you have this)\b", text.lower()):
         return Answer("clarify", "Which item do you mean? Include the product and size in one message.")
-    hybrid = mode in ("openai", "local")
-    q = parse(text, normalize_currency=not hybrid)
-    route = "rules"
-    if q.unknown and hybrid:
-        from .model import resolve
-        proposal, route = resolve(text, q, mode)
-        if isinstance(proposal, Section):
-            return Answer("help", proposal.body, source=proposal, route=route)
-        q = proposal or parse(text)
-    result = shopping_reply(text, q)
-    result.route = route
-    return result
+    return shopping_reply(text, parse(text))
+
+
+def unknown_reply(text):
+    message = "I couldn't verify that from the catalog or current help articles."
+    if re.search(r"\b(order|refund|tracking)\b", text.lower()):
+        message += " I can't access individual orders."
+    return Answer("unknown", message)
 
 
 def shopping_reply(text, q):
@@ -65,10 +101,7 @@ def shopping_reply(text, q):
         if q.include or q.options:
             return Answer("clarify", q.summary() + "\nI couldn't verify these terms: " + ", ".join(q.unknown)
                           + ". Could you rephrase your search?")
-        message = "I couldn't verify that from the catalog or current help articles."
-        if re.search(r"\b(order|refund|tracking)\b", text.lower()):
-            message += " I can't access individual orders."
-        return Answer("unknown", message)
+        return unknown_reply(text)
     if not (q.include or q.options or q.minimum is not None or q.maximum is not None):
         return Answer("clarify", "What are you looking for? Try a product, colour or size.")
     rows = search(q)
@@ -94,7 +127,7 @@ def display(result):
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=MODES, default="rules")
+    parser.add_argument("--mode", choices=MODES, default="openai")
     parser.add_argument("message", nargs="?")
     args = parser.parse_args()
     if args.message is not None:
