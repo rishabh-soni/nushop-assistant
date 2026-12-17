@@ -79,7 +79,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(page)))
-        self.send_header("Referrer-Policy", "no-referrer")
+        # Keep Origin on local form submissions without sending referrers off-site.
+        self.send_header("Referrer-Policy", "same-origin")
         self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(page)
