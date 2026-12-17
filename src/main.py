@@ -9,6 +9,7 @@ from .model import ModelError, propose, validate_search
 from .query import parse
 
 MODES = ("openai", "rules")
+PREVIEW_SIZE = 5
 
 
 @dataclass
@@ -107,7 +108,7 @@ def shopping_reply(text, q):
     rows = search(q)
     if not rows:
         return Answer("empty", f"{q.summary()}\nNo in-stock variant matches all these filters.")
-    return Answer("products", f"{q.summary()}\nShowing {min(3, len(rows))} of {len(rows)} matches.", rows[:3])
+    return Answer("products", q.summary(), rows)
 
 
 def options(row):
@@ -115,9 +116,12 @@ def options(row):
     return " · ".join(f"{k} {facts[k].upper()}" for k in ("color", "size", "waist", "inseam") if k in facts)
 
 
-def display(result):
+def display(result, show_all=False):
     print(f"{result.kind.upper()} [{result.route}]", result.message, sep="\n")
-    for r in result.rows:
+    visible = result.rows if show_all else result.rows[:PREVIEW_SIZE]
+    if visible:
+        print(f"Showing {len(visible)} of {len(result.rows)} matches.")
+    for r in visible:
         print(f"{r['title']} | {options(r)} | ₹{r['price']:,} | stock {r['stock']} "
               f"| {r['product_id']} / {r['sku']}")
     if result.source:
@@ -128,12 +132,13 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=MODES, default="openai")
+    parser.add_argument("--all", action="store_true", help="Print every matching variant")
     parser.add_argument("message", nargs="?")
     args = parser.parse_args()
     if args.message is not None:
-        display(answer(args.message, args.mode))
+        display(answer(args.message, args.mode), args.all)
     else:
         for line in sys.stdin:
             if line.strip() and not line.startswith("#"):
-                display(answer(line.removeprefix("chain:"), args.mode))
+                display(answer(line.removeprefix("chain:"), args.mode), args.all)
                 print()

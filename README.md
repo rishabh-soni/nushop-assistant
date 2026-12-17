@@ -42,7 +42,7 @@ python -m unittest discover -s eval
 python -m src.web
 ```
 
-Open [the local demo](http://127.0.0.1:8765/). The search button and example buttons use the selected mode. Select **Rules only** before submitting to stay offline. Help links open local copies alongside the original URLs, which may not resolve for this fictional store. Ctrl+C stops the server.
+Open [the local demo](http://127.0.0.1:8765/). The search button and example buttons use the selected mode. The five cheapest variants appear first. **Show More** reveals every remaining match without another model call. **Show Less** restores the preview. In the CLI, use `python -m src.main --all "kurta in xxl"` for the full list. Select **Rules only** before submitting to stay offline. Help links open local copies alongside the original URLs, which may not resolve for this fictional store. Ctrl+C stops the server.
 
 With no message argument, the CLI accepts one question per line from standard input. Try `Get-Content data/dev_queries.txt | python -m src.main --mode rules` in PowerShell or `python -m src.main --mode rules < data/dev_queries.txt` in a POSIX shell. Each line is independent.
 
@@ -64,8 +64,8 @@ GPT interpreted two strict ceilings as inclusive. The validator now preserves th
 
 | Full rules evaluation | Result |
 |---|---:|
-| Invalid rows shown on original searches | 0/244 |
-| Expected top-three rows recovered | 244/245 |
+| Invalid rows shown on original searches | 0/520 |
+| Expected rows recovered | 520/521 |
 | Exact search replies, including empty replies | 180/181 |
 | Correct empty replies | 83/83 |
 | Original policy section and key fact | 19/20 |
@@ -74,7 +74,7 @@ GPT interpreted two strict ceilings as inclusive. The validator now preserves th
 | Unlisted categories or attributes recognised | 0/9 |
 | Vague requests clarified | 2/3 |
 
-The reference independently enumerates raw variants, using descriptions for sparse options. The app uses legacy titles. Invalid rows disagree on eligibility, price, product ID, SKU or stock. Recovery ignores ordering. Exact replies require the expected type and ordered first three variants. Policy checks compare the section URL and a key phrase. Availability checks require the missing term and zero product rows.
+The reference independently enumerates raw variants, using descriptions for sparse options. The app uses legacy titles. Invalid rows disagree on eligibility, price, product ID, SKU or stock. Recovery ignores ordering. Exact replies require the expected type and complete ordered list, including expandable rows. Policy checks compare the section URL and a key phrase. Availability checks require the missing term and zero product rows.
 
 The original set includes 159 templated searches, while the additional cases deliberately test difficult wording. The offline baseline often asks for clarification even when the shopper was specific. Zero invalid rows alone would hide this failure.
 

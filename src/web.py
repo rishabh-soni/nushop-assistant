@@ -6,7 +6,7 @@ from string import Template
 from urllib.parse import parse_qs, urlsplit
 
 from .help import INDEX
-from .main import MODES, answer, options
+from .main import MODES, PREVIEW_SIZE, answer, options
 
 PAGE = Template(Path(__file__).with_name("index.html").read_text(encoding="utf-8"))
 
@@ -15,11 +15,19 @@ def response(text, mode):
     result = answer(text, mode)
     html = f'<small>Used {escape(result.route)}</small>'
     html += f'<p class="{result.kind}">{escape(result.message)}</p>'
-    for row in result.rows:
+    total = len(result.rows)
+    if total:
+        html += f'<strong>{total} {"match" if total == 1 else "matches"}</strong>'
+    for index, row in enumerate(result.rows):
+        if index == PREVIEW_SIZE:
+            html += (f'<details><summary><span>Show More ({total - PREVIEW_SIZE})</span>'
+                     '<span>Show Less</span></summary>')
         html += f"""<article>
         <div><strong>{escape(row['title'])}</strong><br>{escape(options(row))}
         <small>{escape(row['product_id'])} / {escape(row['sku'])}</small></div>
         <div><strong>₹{row['price']:,}</strong>{row['stock']} left</div></article>"""
+    if total > PREVIEW_SIZE:
+        html += '</details>'
     if result.source:
         s = result.source
         local = s.url.removeprefix("https://nushop.in")

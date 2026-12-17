@@ -150,17 +150,17 @@ def evaluate(mode, extra=False):
         total += 1
         shown += len(actual)
         invalid += sum(item not in expected for item in actual)
-        possible += len(expected[:3])
-        recovered += len(set(actual) & set(expected[:3]))
+        possible += len(expected)
+        recovered += len(set(actual) & set(expected))
         if not expected:
             empty += 1
             correct_empty += result.kind == "empty"
-        if actual == expected[:3] and result.kind == ("products" if expected else "empty"):
+        if actual == expected and result.kind == ("products" if expected else "empty"):
             exact += 1
         else:
             failures.append(message)
     report("Invalid rows shown (lower is better)", invalid, shown)
-    report("Expected top-three rows recovered", recovered, possible)
+    report("Expected rows recovered", recovered, possible)
     report("Exact search replies", exact, total)
     report("Correct empty replies", correct_empty, empty)
 
