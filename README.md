@@ -1,56 +1,76 @@
 # NuShop shopping assistant
 
-Search the supplied clothing catalog or ask one store-policy question. The CLI and local web demo use the same offline Python code.
+The same Python function answers a single shopping or policy question in the CLI and browser. The rules baseline works offline. In hybrid mode only unresolved wording goes to an LLM. Python chooses variants, prices, stock and policy text in every mode.
 
-## Run
+## Run from the project root
 
-Install Python 3.12 (tested with 3.12.14). Open a terminal in the directory containing this README. There are no third-party packages to install, no API keys and no index to build. Use `py -3.12` or `python3.12` in place of `python` if required by your system.
-
-Check the installation.
+Use Python 3.12 (tested on 3.12.14). Replace `python` with `py -3.12` or `python3.12` if needed. Install the validator in your active environment.
 
 ```sh
-python --version
+python -m pip install -r requirements.txt
 ```
 
-Run a single shopper message.
+**One shopper message and the evaluation** require no credentials.
 
 ```sh
 python -m src.main "cheapest formal trousers in 32"
-```
-
-Run the evaluation.
-
-```sh
 python -m eval.run
 ```
 
-Other examples and checks
+**OpenAI hybrid** uses GPT-4.1 mini. Set `OPENAI_API_KEY` in your environment or copy `.env.example` to `.env` and fill in your own key. Keep it private. Running these commands sends unresolved messages and a fixed prompt/schema to OpenAI and may incur API charges. Catalog records and articles stay local.
 
 ```sh
-python -m src.main "navy shirt in L under 1500"
-python -m src.main "how long do I have to return something"
-python -m src.main "where is my order"
-python -m unittest eval.test_assistant
+python -m src.main --mode openai "Is it possible to order a black dress in medium for less than 3000?"
+python -m eval.run --modes rules openai
+```
+
+**Optional local comparison** uses [llama.cpp b13435](https://github.com/ggml-org/llama.cpp/releases/tag/b13435) and [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9). Download the GGUF separately and run this from its folder with llama-server on your PATH.
+
+```sh
+llama-server -m qwen2.5-1.5b-instruct-q4_k_m.gguf --host 127.0.0.1 --port 8081 -c 2048 -np 1 -t 6
+```
+
+With the server running, use `python -m eval.run --modes rules local` from the project root. Include `openai` as a third mode only if configured. The local client sends no key. A missing key, timeout, provider error or invalid output leaves the baseline response intact. Check route counts for fallback before interpreting scores.
+
+## Checks and local demo
+
+```sh
+python -m unittest discover -s eval
 python -m src.web
 ```
 
-Open [the local demo](http://127.0.0.1:8765/) after the last command. Stop it with Ctrl+C. The demo serves local copies of the current sections alongside the original article URLs. NuShop is fictional, so external URLs may not resolve. The server listens on loopback only.
+Open [NuShop](http://127.0.0.1:8765/). Choose a mode below the search box and submit a question. The example links use rules only. Policy citations open local copies alongside the original URLs, which may not resolve for this fictional store. Ctrl+C stops the server.
 
-With no argument the CLI accepts one line at a time from standard input. Try `Get-Content data/dev_queries.txt | python -m src.main` in PowerShell or `python -m src.main < data/dev_queries.txt` in a POSIX shell. Each line is independent, including lines labelled `chain:`.
+With no message argument the CLI reads standard input. Try `Get-Content data/dev_queries.txt | python -m src.main` in PowerShell or `python -m src.main < data/dev_queries.txt` in a POSIX shell. Each line is independent, including lines marked `chain:`.
 
-## Evaluation on the supplied snapshot
+## Measured comparison
 
-| Measure | Result | Interpretation |
-|---|---:|---|
-| Invalid rows shown | 0/244 | A wrong record, price, stock count or filter match counts here. Lower is better. |
-| Expected top-three rows recovered | 244/245 | Across all cases, how many expected result slots were recovered, ignoring order |
-| Exact search replies | 180/181 | Right result type and same first three records in price order, including shorter lists |
-| Correct empty replies | 83/83 | Explicit no-match response when nothing qualifies |
-| Correct section and key fact | 19/20 | Expected article URL with anchor where available, plus a short fact check |
-| Unsupported questions declined | 8/8 | Unknown response on questions outside the available evidence |
+One sequential run on the same snapshot, with a running local server. Each hybrid attempted 2 model requests in the original set and 18 in the stress set. The other 207 messages used rules. Elapsed times are for the entire set, including reference scans. Model answers and timings can vary.
 
-The search reference enumerates raw variants independently, using descriptions for legacy options. The app uses titles for those options. The comparisons use price, product ID, SKU and stock. Help cases are hand-labelled. These are development checks, heavily weighted towards generated combinations of familiar phrases. They do not estimate general conversational accuracy.
+| Original 209 messages | Rules | GPT hybrid | Qwen hybrid |
+|---|---:|---:|---:|
+| Invalid rows shown, lower is better | 0/244 | 0/245 | 0/245 |
+| Expected top-three rows recovered | 244/245 | 245/245 | 245/245 |
+| Exact search replies | 180/181 | 181/181 | 181/181 |
+| Correct empty replies, included above | 83/83 | 83/83 | 83/83 |
+| Correct section and key fact | 19/20 | 20/20 | 19/20 |
+| Unsupported questions declined | 8/8 | 8/8 | 8/8 |
+| Elapsed | 0.13 s | 3.30 s | 1.33 s |
 
-Two misses show the cost of conservative parsing. “Is it possible to order a black dress in medium for less than 3000?” triggers clarification on the introductory words. “Do prices include shipping or do I pay extra?” lacks a recognised delivery-fee phrase. Both deserve better coverage. The evaluation prints every mismatch for review.
+| Conversational stress set, 18 messages | Rules | GPT hybrid | Qwen hybrid |
+|---|---:|---:|---:|
+| Invalid rows shown | No rows | 0/25 | 0/19 |
+| Expected top-three rows recovered | 0/25 | 25/25 | 19/25 |
+| Exact search replies | 0/10 | 10/10 | 8/10 |
+| Correct empty replies, included above | 0/1 | 1/1 | 1/1 |
+| Correct section and key fact | 0/5 | 4/5 | 3/5 |
+| Unsupported questions declined | 3/3 | 3/3 | 3/3 |
+| Elapsed | 0.01 s | 19.44 s | 9.75 s |
 
-See [DECISIONS.md](DECISIONS.md) for assumptions, boundaries and next steps. Keep the assignment data and solution private.
+The reference scan independently enumerates eligible variants using raw records and legacy descriptions. The app uses legacy titles. Invalid rows fail eligibility or disagree on price, product ID, SKU or stock. Recovery counts expected top-three records regardless of order. Exact search requires the correct reply type and ordered list. Help checks the source URL, including an anchor where available, and a hand-labelled fact.
+
+The original set includes 159 templated searches. The additional cases deliberately stress phrasing that rules struggle with. Both sets informed development, including a fix for “I'm” being read as size M. Neither estimates performance on new traffic.
+
+The rules missed an indirect dress search and shipping-fee question. GPT recovered both. Qwen recovered the dress but missed shipping. All three missed “Can I settle up when the parcel arrives?” as a COD question. I'd prioritise indirect policy phrasing and false positives on unfamiliar requirements before expanding coverage.
+
+See [DECISIONS.md](DECISIONS.md) for the design and trade-offs. Keep the assignment data and solution private.

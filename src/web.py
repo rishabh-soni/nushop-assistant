@@ -6,14 +6,15 @@ from string import Template
 from urllib.parse import parse_qs, urlsplit
 
 from .help import INDEX
-from .main import answer, options
+from .main import MODES, answer, options
 
 PAGE = Template(Path(__file__).with_name("index.html").read_text(encoding="utf-8"))
 
 
-def response(text):
-    result = answer(text)
-    html = f'<p class="{result.kind}">{escape(result.message)}</p>'
+def response(text, mode):
+    result = answer(text, mode)
+    html = f'<small>Used {escape(result.route)}</small>'
+    html += f'<p class="{result.kind}">{escape(result.message)}</p>'
     for row in result.rows:
         html += f"""<article>
         <div><strong>{escape(row['title'])}</strong><br>{escape(options(row))}
@@ -40,21 +41,46 @@ def policy(path):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.path != "/" or self.headers.get("Origin") not in {
+            "http://127.0.0.1:8765", "http://localhost:8765"
+        }:
+            self.send_error(403)
+            return
+        length = self.headers.get("Content-Length", "")
+        if not length.isdecimal() or len(length) > 4 or int(length) > 8192:
+            self.send_error(400)
+            return
+        form = parse_qs(self.rfile.read(int(length)).decode(errors="replace"))
+        mode = form.get("mode", ["rules"])[0]
+        text = form.get("q", [""])[0]
+        if mode not in MODES:
+            self.send_error(400)
+            return
+        self.render(text, response(text, mode), mode)
+
     def do_GET(self):
         url = urlsplit(self.path)
         text = parse_qs(url.query).get("q", [""])[0]
         if url.path == "/":
-            content = response(text) if text else ""
+            content = response(text, "rules") if text else ""
         else:
             content = policy(url.path)
             if not content:
                 self.send_error(404)
                 return
-        page = PAGE.substitute(query=escape(text), content=content).encode()
+        self.render(text, content)
+
+    def render(self, text, content, mode="rules"):
+        labels = {"rules": "Rules only", "openai": "Hybrid · GPT-4.1 mini", "local": "Hybrid · Local Qwen"}
+        choices = "".join(f'<option value="{k}" {"selected" if k == mode else ""}>{v}</option>'
+                          for k, v in labels.items())
+        page = PAGE.substitute(query=escape(text), content=content, choices=choices).encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(page)))
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(page)
 
