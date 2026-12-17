@@ -1,3 +1,5 @@
+import hashlib
+import os
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +10,9 @@ from src.main import answer
 
 class StreamlitTests(unittest.TestCase):
     def setUp(self):
+        local = patch.dict(os.environ, NUSHOP_LOCAL_DEMO="1", NUSHOP_REVIEW_SHA256="")
+        local.start()
+        self.addCleanup(local.stop)
         key = patch("src.model.api_key", return_value="")
         key.start()
         self.addCleanup(key.stop)
@@ -55,3 +60,62 @@ class StreamlitTests(unittest.TestCase):
         self.assertIn("#returning-for-a-refund", self.app.caption[-1].value)
         self.assertIn("How long", self.app.text_input[0].value)
         self.assertFalse(self.app.get("html"))
+
+
+class ReviewerTests(unittest.TestCase):
+    def setUp(self):
+        self.password = "unit-test-only"
+        self.digest = hashlib.sha256(self.password.encode()).hexdigest()
+        settings = patch.dict(os.environ, NUSHOP_LOCAL_DEMO="", NUSHOP_REVIEW_SHA256=self.digest)
+        settings.start()
+        self.addCleanup(settings.stop)
+        self.app = AppTest.from_file("../streamlit_app.py", default_timeout=10)
+
+    def enter(self, password):
+        self.app.text_input[0].input(password)
+        self.app.button[0].click().run()
+        self.assertFalse(self.app.exception)
+
+    def assert_locked(self, app):
+        self.assertFalse(app.exception)
+        self.assertEqual([b.label for b in app.button], ["Open demo"])
+        self.assertFalse(app.radio or app.expander or app.get("html"))
+        self.assertEqual(app.text_input[0].value, "")
+
+    def test_missing_or_invalid_settings_fail_closed(self):
+        for value in ["", "malformed"]:
+            os.environ["NUSHOP_REVIEW_SHA256"] = value
+            self.app.run()
+            self.assertFalse(self.app.exception)
+            self.assertTrue(self.app.error)
+            self.assertFalse(self.app.text_input or self.app.button or self.app.radio)
+
+    def test_link_and_wrong_password_do_not_run_search(self):
+        self.app.query_params.update({"q": "kurta", "password": self.password})
+        with patch("src.main.answer") as call:
+            self.assert_locked(self.app.run())
+            for password in ["", "wrong", "₹"]:
+                self.enter(password)
+                self.assert_locked(self.app)
+                self.assertTrue(self.app.error)
+            call.assert_not_called()
+
+    def test_session_isolation_and_sign_out(self):
+        self.app.run()
+        self.enter(self.password)
+        self.assertEqual(self.app.radio[0].value, "openai")
+        self.assertNotIn("review_password", self.app.session_state)
+        self.app.radio[0].set_value("rules").run()
+        next(b for b in self.app.button if b.label == "Return window").click().run()
+        self.assertIn("HC-014", self.app.expander[0].label)
+        self.assert_locked(AppTest.from_file("../streamlit_app.py").run())
+        next(b for b in self.app.button if b.label == "Sign out").click().run()
+        self.assert_locked(self.app)
+        self.assertNotIn("result", self.app.session_state)
+
+    def test_rotation_locks_an_existing_session(self):
+        self.app.run()
+        self.enter(self.password)
+        self.assertTrue(self.app.radio)
+        os.environ["NUSHOP_REVIEW_SHA256"] = hashlib.sha256(b"replacement").hexdigest()
+        self.assert_locked(self.app.run())

@@ -45,13 +45,21 @@ With no message argument, the CLI accepts one question per line from standard in
 
 ## Streamlit demo
 
-Run `python -m src.web` from the project root. This starts Streamlit on the original local port. The standard command `python -m streamlit run streamlit_app.py` also works at the address Streamlit prints.
+Run `python -m src.web` from the project root. This starts Streamlit on the original local port. This loopback-only launcher allows local use without a reviewer password. Running `streamlit_app.py` directly requires the reviewer setting below.
 
 Open [the local demo](http://127.0.0.1:8765/). The search button and example buttons use the selected mode. The five cheapest variants appear first. **Show More** reveals every remaining match without another model call. **Show Less** restores the preview. In the CLI, use `python -m src.main --all "kurta in xxl"` for the full list. Select **Rules only** to skip OpenAI. Expand a citation to read the bundled article with the cited section first. The supplied URLs may not resolve for this fictional store. Ctrl+C stops the server.
 
-### Private Community Cloud setup
+### Password-protected Community Cloud demo
 
-Deploy the private repository from branch `main`, select `streamlit_app.py` and use Python 3.12. Keep access restricted to specific viewers. Set `OPENAI_API_KEY = "your-key"` as a top-level value in the app's Secrets settings. Never upload `.env` or commit a secrets file. Without a key, the default mode reports the missing key and uses rules. On a hosted app, both modes send the question to the Streamlit server.
+Deploy the private GitHub repository from `main` with `streamlit_app.py` and Python 3.12. In Streamlit Secrets, set `OPENAI_API_KEY` and `NUSHOP_REVIEW_SHA256` as top-level TOML strings. Keep both out of Git. Without a model key, the assistant falls back to rules. Without a valid password verifier, the hosted app stays locked.
+
+For setup or rotation, generate a random password and its SHA-256 verifier on a trusted machine. The first line is the password to share privately. The second is the verifier to put in Secrets. Use a long random password, since a fast hash is unsuitable for short or memorable passwords.
+
+```sh
+python -c "import hashlib,secrets; p=secrets.token_urlsafe(18); print(p); print(hashlib.sha256(p.encode()).hexdigest())"
+```
+
+Verify the sign-in screen while viewer access is restricted. To allow reviewers to open it without an account, make only the Streamlit app public. Its URL and sign-in page may appear in search results. The password check runs before loading the assistant or handling a search. Anyone with the password can use the configured API budget. Restrict sharing again after review. Both modes send submitted questions to the hosted server.
 
 ## Results
 

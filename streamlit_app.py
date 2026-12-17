@@ -3,8 +3,7 @@ from html import escape
 
 import streamlit as st
 
-from src.help import INDEX
-from src.main import MODES, PREVIEW_SIZE, answer, options
+from src.access import require_access
 
 EXAMPLES = {
     "Black dress in M": "black dress size M",
@@ -25,6 +24,8 @@ def toggle_results():
 
 
 def show_products(rows):
+    from src.main import PREVIEW_SIZE, options
+
     total = len(rows)
     visible = rows if st.session_state.expanded else rows[:PREVIEW_SIZE]
     noun = "match" if total == 1 else "matches"
@@ -48,6 +49,8 @@ def show_products(rows):
 
 
 def show_policy(source):
+    from src.help import INDEX
+
     with st.expander(source.citation()):
         st.subheader(source.title)
         sections = [s for s in INDEX.values() if s.article == source.article]
@@ -59,6 +62,10 @@ def show_policy(source):
 
 def main():
     st.set_page_config(page_title="NuShop · Shopping assistant", page_icon="🛍️")
+    require_access()
+
+    from src.main import MODES, answer
+
     state = st.session_state
     state.setdefault("question", st.query_params.get("q", "")[:400])
     st.markdown("**NuShop**　 /　 Shopping assistant")
