@@ -7,6 +7,16 @@ from src.query import parse
 
 
 class AssistantTests(unittest.TestCase):
+    def test_currency_suffixes(self):
+        for amount in ["700rs", "700 Rs.", "700INR", "700rupees", "Rs700", "₹700"]:
+            with self.subTest(amount=amount):
+                self.assertEqual(parse(f"dress under {amount}"), parse("dress under 700"))
+        self.assertEqual(answer("dress under 700rs").kind, "empty")
+        self.assertEqual(answer("dress under 1,200Rs").kind, "empty")
+        self.assertEqual(answer("dress up to 1.2kINR").rows[0]["price"], 1200)
+        self.assertEqual(parse("shirts between 700rs and 1,500rs"), parse("shirts between 700 and 1500"))
+        self.assertTrue(parse("dress under 700usd").unknown)
+
     def test_contractions_and_negated_caps(self):
         query = parse("I'm after a maroon kurta that won't cost more than 1400")
         self.assertNotIn("size", query.options)
