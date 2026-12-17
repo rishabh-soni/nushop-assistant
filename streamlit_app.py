@@ -27,7 +27,8 @@ def toggle_results():
 def show_products(rows):
     total = len(rows)
     visible = rows if st.session_state.expanded else rows[:PREVIEW_SIZE]
-    st.caption(f"Showing {len(visible)} of {total} in stock · Lowest price first")
+    noun = "match" if total == 1 else "matches"
+    st.caption(f"Showing {len(visible)} of {total} {noun}")
     # Render long lists in one block. All catalog text is literal.
     cards = []
     for row in visible:
