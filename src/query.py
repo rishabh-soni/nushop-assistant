@@ -75,6 +75,7 @@ def parse(text):
             q.maximum = min(q.maximum, value) if q.maximum is not None else value
         return " "
 
+    text = re.sub(r"\b(?:that |which )?costs? (?=under|below|less than|up to|more than)", "", text)
     text = text.replace("not in ", "not ")
     text = re.sub(r"\bbetween (\d+) and (\d+)\b", r"at least \1 up to \2", text)
     text = re.sub(r"\b(\d{3,}) *(?:-|to) *(\d{3,})\b", r"at least \1 up to \2", text)

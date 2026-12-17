@@ -47,7 +47,7 @@ ROUTES = [
      "014", "How to start one"),
     (r"exchange\w*|swap sizes?|doesn['’]t fit", "014", "Exchanging for a different size"),
     (r"refund\w*.*(?:initiat\w*|quality check)|quality check.*refund\w*", "003", "After we receive the item"),
-    (r"refund\w*|money back", "003", "When the money reaches you"),
+    (r"refund\w*|money (?:back|be credited)|credit.*back to my", "003", "When the money reaches you"),
     (r"returns?|returnable|returning|return window", "014", "Returning for a refund"),
     (r"cod|cash on delivery|pay (?:in )?cash", "008", "Overview"),
     (r"emi", "006", "EMI"),
