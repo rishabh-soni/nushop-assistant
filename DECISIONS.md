@@ -8,9 +8,11 @@ A trouser number means waist in inches unless marked as inseam. Colours are lite
 
 ## How a message flows
 
-1. The CLI and local web page call the same answer function. A help topic routes to a current Markdown section. The reply quotes its contents and carries article, version, section and URL. Articles without a heading use the page itself.
-2. A small parser checks known terms and numeric constraints. If wording remains unresolved, a hybrid can ask an LLM to extract intent directly from the original message. The model sees neither the parser output nor a list of what we sell. Pydantic validates the schema, then Python checks product names, attributes and measurements against the text. For compact currency amounts the model supplies the price and comparison first. Python checks them independently because changing “under” to “up to” can admit an ineligible product. A disagreement falls back to the verified rules result.
-3. An absent category or unverified attribute gets an explanation. For a compound product name ending in a stocked category, I can offer a clearly labelled switch if the remaining filters match. I never put the alternative in the result list. A supported search with no eligible variant gets an empty result. A genuinely unclear request gets a question.
+1. The CLI and web form share one entry point. After a length check, GPT-4.1 mini reads the raw message and proposes a search, policy topic, clarification or unsupported intent. Pydantic checks the structure. No catalog or help content is needed in the prompt.
+2. For search, Python builds a query from the proposed fields. It independently checks literal constraints against the shopper's words. When the amount agrees but the comparison is wrong, the explicit boundary wins and the correction is visible. Missing filters or changed amounts trigger the offline fallback.
+3. The catalog decides which variants qualify. For an unlisted compound category, the assistant can offer a clearly labelled change to a related category if the remaining filters still match. The alternative never appears among exact results.
+4. For policies, the model selects a topic and the app returns a current section with its citation. Personal tracking requests are outside the available data. Clarifications ask the shopper for a complete request.
+5. Rules remain an independent baseline. A missing key, timeout, provider error or rejected proposal returns the baseline response with its reason.
 
 ## Why these choices
 
@@ -18,13 +20,13 @@ There are 537 rows. A scan is easy to audit, and semantic similarity cannot enfo
 
 There are just 22 current help sections. An explicit topic map and verbatim extracts keep links and facts together. Filtering on current status removes the obsolete 14-day policy. The web demo links to the bundled sections as well as the supplied URLs because the store is fictional. I kept retrieval local because a small topic map is easy to inspect and answers need exact citations.
 
-An earlier version asked a model for a shorter phrase, then parsed it with the same limited vocabulary. It lost valid requests for products outside the store. The new schema keeps category and attribute names open. Only the catalog can establish availability. GPT-4.1 mini handles flexible phrasing with schema-constrained output. Local Qwen offers a private alternative. The CLI starts in rules mode, the web form selects local, and sending a question to OpenAI always requires an explicit choice.
+The original rules-first router could decide it understood a query before a model ever saw it. A rewrite step still lost products outside the store vocabulary. I chose GPT-4.1 mini for structured extraction on every message. Product and attribute names stay open, while policy topics are limited to supported subjects. The extra latency and API usage are real costs. Rules-only mode offers a reproducible comparison and a private offline option.
 
 ## Trade-offs and failure modes
 
-The main risk is an unfamiliar detail that both extractors overlook. A valid JSON object can still miss a fabric, confuse a garment with an occasion or misclassify a service request. I retain explicit filters and prefer clarification on conflicts. The first structured extraction pass exposed extra attributes from the local model. The validator now handles repeated sizes and measurements and checks proposed values against the input. I would monitor false matches, missed modifiers, policy relevance and provider fallbacks.
+The six-message check exposed two incorrect inclusive ceilings. Keeping a verified category while correcting the operator avoided losing the distinction between a T-shirt and a shirt. The remaining risk is a modifier both extractors miss. A valid object can still misunderstand a new fabric or select a related but unhelpful policy. The offline fallback is particularly weak on indirect questions. I would track false matches, citation relevance, comparison corrections and fallback rates separately.
 
-The evaluation favours common query shapes. It measures wrong rows separately from omissions because a false price can directly mislead a buyer. Ten unsupported questions are too few to establish reliable abstention. I skipped conversation memory, multilingual handling, configurable personas, Docker and external hosting to focus on single-message correctness.
+Most original searches are templated. The full 238-message results are for the offline baseline only. Six model outputs replayed after a validator change are development evidence, far too little for a general accuracy claim. I skipped conversation memory, persona settings, Docker and deployment to keep the submission focused.
 
 ## Next two weeks
 
