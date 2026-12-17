@@ -219,10 +219,36 @@ def availability(mode):
     print(f"Elapsed {perf_counter() - start:.2f}s. Routes: {dict(routes)}")
 
 
+def sample(mode):
+    checks = {
+        "black dress in medium under 3000rs": lambda r: (
+            r.kind == "products" and [(v["sku"], v["price"]) for v in r.rows] == [("NL-DR-BLK-M", 2899)]),
+        "tshirt in L under 1000": lambda r: r.kind == "unavailable" and "tshirt" in
+            re.sub(r"[ -]", "", r.message.lower()) and not r.rows,
+        "Show me a navy shirt in L for less than 1500": lambda r: r.kind == "empty" and not r.rows,
+        "When can I send my purchase back for a refund?": lambda r: (
+            r.source and r.source.url.endswith("returns-exchanges#returning-for-a-refund") and "10 days" in r.message),
+        "Do you have a tracking update for my order?": lambda r: r.kind == "unknown",
+        "Is this available in XXL?": lambda r: r.kind == "clarify",
+    }
+    correct = 0
+    for text, check in checks.items():
+        reply = answer(text, mode)
+        passed = bool(check(reply))
+        correct += passed
+        print("PASS" if passed else "MISS", text, "-", reply.kind, reply.route)
+    report(mode + " sample", correct, len(checks))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--modes", nargs="+", choices=MODES, default=["rules"])
-    for mode in parser.parse_args().modes:
+    parser.add_argument("--sample", action="store_true", help="Run just six representative messages per mode")
+    args = parser.parse_args()
+    for mode in args.modes:
+        if args.sample:
+            sample(mode)
+            continue
         evaluate(mode)
         evaluate(mode, extra=True)
         availability(mode)

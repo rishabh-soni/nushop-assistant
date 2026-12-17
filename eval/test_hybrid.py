@@ -3,123 +3,157 @@ from unittest.mock import patch
 
 from pydantic import ValidationError
 
-from src.main import answer
-from src.model import Interpretation
+from src.main import answer, baseline
+from src.model import Interpretation, ModelError
 
 
 def intent(**fields):
     defaults = dict(intent="search", category=None, attributes=[], exclude=[], size=None,
-                    waist=None, inseam=None, max_price=None, strict_max=False,
-                    min_price=None, simple=False, topic=None)
+                    waist=None, inseam=None, max_price=None, max_operator=None,
+                    min_price=None, min_operator=None, simple=False, topic=None)
     return Interpretation(**(defaults | fields))
 
 
-@patch("src.model.propose")
+@patch("src.main.propose")
 class HybridTests(unittest.TestCase):
-    def test_compact_currency_reaches_model_verbatim(self, propose):
-        for text, amount, strict, expected in [
-            ("dress under 700rs", 700, True, "empty"),
-            ("dress below 1,200INR", 1200, True, "empty"),
-            ("dress up to 1.2kRs", 1200, False, "products"),
+    def test_every_intent_calls_model_before_routing(self, propose):
+        for text, proposal, expected in [
+            ("shirt", intent(category="shirt"), "products"),
+            ("is delivery free", intent(intent="policy", topic="delivery charges"), "help"),
+            ("where is my order", intent(intent="unknown"), "unknown"),
+            ("is this available in XL", intent(intent="clarify"), "clarify"),
         ]:
             with self.subTest(text=text):
                 propose.reset_mock()
-                propose.return_value = intent(category="dress", max_price=amount, strict_max=strict)
-                reply = answer(text, "local")
-                propose.assert_called_once_with(text, "local")
-                self.assertEqual((reply.route, reply.kind), ("local", expected))
-                self.assertEqual(reply.rows, answer(text).rows)
+                propose.return_value = proposal
+                with patch("src.main.baseline", side_effect=AssertionError("unexpected fallback")):
+                    result = answer(text)
+                propose.assert_called_once_with(text)
+                self.assertEqual((result.route, result.kind), ("openai", expected))
 
-    def test_bad_compact_price_cannot_relax_budget(self, propose):
-        for amount, strict in [(None, False), (1200, False), (1800, True)]:
-            propose.return_value = intent(category="dress", max_price=amount, strict_max=strict)
-            reply = answer("dress under 1200rs", "local")
-            self.assertEqual(reply.kind, "empty")
-            self.assertIn("price disagreed", reply.route)
-        propose.side_effect = TimeoutError()
-        reply = answer("dress up to 1200rs", "local")
-        self.assertIn("unavailable", reply.route)
-        self.assertEqual(reply.rows[0]["price"], 1200)
+    def test_model_precedes_price_validation(self, propose):
+        from src.query import parse
+        propose.return_value = intent(category="dress", max_price=700, max_operator="<")
+        def verify(text):
+            propose.assert_called_once_with(text)
+            return parse(text)
+        with patch("src.model.parse", side_effect=verify):
+            result = answer("dress under 700rs")
+        self.assertEqual((result.route, result.kind), ("openai", "empty"))
 
-    def test_direct_queries_skip_model(self, propose):
-        for text in ["navy shirt L under 1500", "is delivery free", "where is my order",
-                     "are returns free?", "shirt size M and XL"]:
-            self.assertEqual(answer(text, "local"), answer(text))
+    def test_rules_and_invalid_input_are_offline(self, propose):
+        self.assertEqual(answer("dress", "rules").kind, "products")
+        for message in (" ", "a" * 401):
+            self.assertEqual(answer(message).route, "input")
         propose.assert_not_called()
 
-    def test_open_categories_without_recognised_filters(self, propose):
-        for category in ["backpack", "windbreaker", "moccasins", "scarf", "raincoat"]:
-            with self.subTest(category=category):
-                text = f"Do you sell {category}?"
-                propose.return_value = intent(category=category)
-                result = answer(text, "local")
-                propose.assert_called_with(text, "local")
-                self.assertEqual(result.kind, "unavailable")
-                self.assertIn(category, result.message)
-                self.assertEqual(result.rows, [])
+    def test_inclusive_and_strict(self, propose):
+        for text, op, expected in [("dress under 1,200INR", "<", "empty"),
+                                    ("dress up to 1.2kRs", "<=", "products")]:
+            propose.return_value = intent(category="dress", max_price=1200, max_operator=op)
+            result = answer(text)
+            self.assertEqual((result.route, result.kind), ("openai", expected))
+            self.assertEqual(result.rows, baseline(text).rows)
 
-    def test_compound_is_not_base_category(self, propose):
-        propose.return_value = intent(category="t-shirt", size="L", max_price=1000, strict_max=True)
-        for word in ["tshirt", "T-shirt", "t shirt", "T-shirts"]:
-            result = answer(f"I want a {word} L under 1000", "local")
+    def test_invalid_price_falls_back(self, propose):
+        for amount, op in [(None, None), (1199, "<="), (1800, "<"), (1200, None)]:
+            propose.return_value = intent(category="dress", max_price=amount, max_operator=op)
+            reply = answer("dress under 1200rs")
+            self.assertEqual(reply.kind, "empty")
+            self.assertIn("unverified", reply.route)
+
+    def test_comparison_correction_keeps_model_category(self, propose):
+        propose.return_value = intent(category="tshirt", size="L", max_price=1000, max_operator="<=")
+        result = answer("tshirt in L under 1000")
+        self.assertEqual(result.kind, "unavailable")
+        self.assertEqual(result.route, "openai (comparison corrected)")
+        self.assertIn("₹999", result.message)
+        self.assertFalse(result.rows)
+
+    def test_new_phrasing_can_succeed_without_baseline(self, propose):
+        propose.return_value = intent(category="dress", max_price=3000, max_operator="<=")
+        text = "Can you find a dress? My spending ceiling is 3000"
+        self.assertEqual(baseline(text).kind, "clarify")
+        reply = answer(text)
+        self.assertEqual(reply.route, "openai")
+        self.assertTrue(reply.rows)
+        self.assertTrue(all(r["price"] <= 3000 for r in reply.rows))
+
+    def test_open_categories(self, propose):
+        for category in ["backpack", "windbreaker", "moccasins", "scarf", "raincoat"]:
+            propose.return_value = intent(category=category)
+            result = answer(f"Do you sell {category}?")
             self.assertEqual(result.kind, "unavailable")
-            self.assertIn("₹700", result.message)
-            self.assertIn("₹999", result.message)
-            self.assertIn("switch", result.message)
+            self.assertIn(category, result.message)
             self.assertFalse(result.rows)
 
-    def test_no_alternative_if_outside_budget(self, propose):
-        propose.return_value = intent(category="t-shirt")
-        reply = answer("tshirt L under 600", "local")
-        self.assertEqual(reply.kind, "unavailable")
-        self.assertNotIn("switch", reply.message)
+    def test_compound_is_not_base_category(self, propose):
+        for amount in (600, 1000):
+            propose.return_value = intent(category="t-shirt", size="L", max_price=amount, max_operator="<")
+            for word in ["tshirt", "T-shirt", "t shirt", "T-shirts"]:
+                result = answer(f"I want a {word} L under {amount}")
+                self.assertEqual(result.kind, "unavailable")
+                self.assertEqual("₹700" in result.message, amount == 1000)
+                self.assertFalse(result.rows)
 
     def test_repeated_model_fields_are_displayed_once(self, propose):
-        propose.return_value = intent(category="hoodie", attributes=["burgundy", "hoodie", "burgundy"])
-        reply = answer("a burgundy hoodie in L", "local")
-        summary = reply.message.splitlines()[0]
-        self.assertEqual(summary, "hoodie · burgundy · size L")
+        propose.return_value = intent(category="hoodie", attributes=["burgundy", "hoodie", "burgundy"], size="L")
+        reply = answer("a burgundy hoodie in L")
+        self.assertEqual(reply.message.splitlines()[0], "hoodie · burgundy · size L")
         self.assertFalse(reply.rows)
 
     def test_unlisted_attributes(self, propose):
         for term in ["purple", "wool", "velvet", "waterproof"]:
-            propose.return_value = intent(category="dress", attributes=[term])
-            result = answer(f"{term} dress in M", "local")
+            propose.return_value = intent(category="dress", attributes=[term], size="M")
+            result = answer(f"{term} dress in M")
             self.assertEqual(result.kind, "unavailable")
             self.assertIn(term, result.message)
             self.assertFalse(result.rows)
 
-    def test_cannot_invent_details_or_replace_categories(self, propose):
-        for reply in [intent(category="dress", size="XL"), intent(category="pants"),
-                      intent(category="dress", attributes=["magenta"]),
-                      intent(category="dress", max_price=3500)]:
-            propose.return_value = reply
-            result = answer("Could I see black dresses in M under 3000?", "local")
-            self.assertEqual(result.kind, "clarify")
-            self.assertFalse(result.rows)
+    def test_cannot_omit_or_invent_filters(self, propose):
+        for proposal in [intent(category="dress", size="XL"), intent(category="pants"),
+                         intent(category="dress", attributes=["magenta"], size="M"),
+                         intent(category="dress", size="M")]:
+            propose.return_value = proposal
+            reply = answer("Could I see black dresses in M?")
+            self.assertEqual(reply.kind, "clarify")
+            self.assertFalse(reply.rows)
 
-    def test_preserve_price_boundary_and_exclusions(self, propose):
-        propose.return_value = intent(category="dress", max_price=3000, strict_max=False)
-        rows = answer("Could I see black dresses in M under 3000?", "local").rows
-        self.assertEqual([r["price"] for r in rows], [2899])
+    def test_exclusions(self, propose):
+        propose.return_value = intent(category="kurta", exclude=["embroidered"])
+        result = answer("Could I see kurtas without embroidery?")
+        self.assertEqual(result.route, "openai")
+        self.assertTrue(result.rows)
+        self.assertTrue(all(r["facts"]["work"] in {"plain", "printed"} for r in result.rows))
         propose.return_value = intent(category="kurta")
-        rows = answer("Could I see kurtas without embroidery?", "local").rows
-        self.assertTrue(rows)
-        self.assertTrue(all(r["facts"]["work"] in {"plain", "printed"} for r in rows))
-
-    def test_clarify_and_empty_are_distinct(self, propose):
-        propose.return_value = intent(intent="clarify")
-        self.assertEqual(answer("Something nice", "local").kind, "clarify")
-        self.assertEqual(answer("navy shirt L under 1500", "local").kind, "empty")
+        self.assertIn("unverified", answer("kurta without embroidery").route)
 
     def test_section_is_local(self, propose):
         propose.return_value = intent(intent="policy", topic="delivery charges")
-        self.assertEqual(answer("Is postage included?", "local").source, answer("is delivery free").source)
+        self.assertEqual(answer("Is postage included?").source, baseline("is delivery free").source)
+        self.assertEqual(answer("where is my order").kind, "unknown")
 
-    def test_failure_does_not_fabricate(self, propose):
-        propose.side_effect = TimeoutError()
-        reply = answer("Could I see black dresses?", "local")
-        self.assertIn("unavailable", reply.route)
-        self.assertEqual(reply.kind, "clarify")
+    def test_failure_uses_offline_response(self, propose):
+        propose.side_effect = ModelError("model unavailable")
+        for text in ("dress up to 1200rs", "do you exchange sizes", "where is my order"):
+            result = answer(text)
+            self.assertIn("unavailable", result.route)
+            result.route = "rules"
+            self.assertEqual(result, baseline(text))
         with self.assertRaises(ValidationError):
             intent(category="shirt", price=10)
+
+
+class TransportTests(unittest.TestCase):
+    @patch("src.model.api_key", return_value="")
+    def test_no_key(self, key):
+        self.assertIn("missing OPENAI_API_KEY", answer("shirt").route)
+
+    @patch("src.model.api_key", return_value="test")
+    @patch("src.model.build_opener")
+    def test_network_and_broken_json(self, opener, key):
+        opener.return_value.open.side_effect = TimeoutError()
+        self.assertIn("unavailable", answer("shirt").route)
+        opener.return_value.open.side_effect = None
+        opener.return_value.open.return_value.__enter__.return_value.read.return_value = b"{}"
+        self.assertIn("invalid model reply", answer("shirt").route)

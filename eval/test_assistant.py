@@ -2,7 +2,7 @@ import unittest
 
 from src.catalog import ROWS, search
 from src.help import INDEX
-from src.main import answer
+from src.main import baseline as answer
 from src.query import parse
 
 
