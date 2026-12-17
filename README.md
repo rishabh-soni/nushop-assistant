@@ -10,7 +10,7 @@ Use Python 3.12 from the project root, preferably in a virtual environment. Test
 python -m pip install -r requirements.txt
 ```
 
-For GPT, set `OPENAI_API_KEY` in the environment or copy `.env.example` to `.env` and fill in your own key. Never commit it. With a key configured, every submitted message in the default mode goes to OpenAI and can incur charges. The app sends the message, instructions and schema. Inventory records and article bodies stay local.
+For GPT, set `OPENAI_API_KEY` in the environment or copy `.env.example` to `.env` and fill in your own key. Never commit it. With a key configured, every submitted message in the default mode goes to OpenAI and can incur charges. The app sends the message, instructions and schema. Inventory records and article bodies stay on the machine running the app.
 
 Run a single shopper message.
 
@@ -39,12 +39,19 @@ python -m src.main --mode rules "navy shirt in L under 1500"
 python -m src.main "tshirt in L under 1000"
 python -m src.main "how long can I return something?"
 python -m unittest discover -s eval
-python -m src.web
 ```
 
-Open [the local demo](http://127.0.0.1:8765/). The search button and example buttons use the selected mode. The five cheapest variants appear first. **Show More** reveals every remaining match without another model call. **Show Less** restores the preview. In the CLI, use `python -m src.main --all "kurta in xxl"` for the full list. Select **Rules only** before submitting to stay offline. Help links open local copies alongside the original URLs, which may not resolve for this fictional store. Ctrl+C stops the server.
-
 With no message argument, the CLI accepts one question per line from standard input. Try `Get-Content data/dev_queries.txt | python -m src.main --mode rules` in PowerShell or `python -m src.main --mode rules < data/dev_queries.txt` in a POSIX shell. Each line is independent.
+
+## Streamlit demo
+
+Run `python -m src.web` from the project root. This starts Streamlit on the original local port. The standard command `python -m streamlit run streamlit_app.py` also works at the address Streamlit prints.
+
+Open [the local demo](http://127.0.0.1:8765/). The search button and example buttons use the selected mode. The five cheapest variants appear first. **Show More** reveals every remaining match without another model call. **Show Less** restores the preview. In the CLI, use `python -m src.main --all "kurta in xxl"` for the full list. Select **Rules only** to skip OpenAI. Expand a citation to read the bundled article with the cited section first. The supplied URLs may not resolve for this fictional store. Ctrl+C stops the server.
+
+### Private Community Cloud setup
+
+Deploy the private repository from branch `main`, select `streamlit_app.py` and use Python 3.12. Keep access restricted to specific viewers. Set `OPENAI_API_KEY = "your-key"` as a top-level value in the app's Secrets settings. Never upload `.env` or commit a secrets file. Without a key, the default mode reports the missing key and uses rules. On a hosted app, both modes send the question to the Streamlit server.
 
 ## Results
 
