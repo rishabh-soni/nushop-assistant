@@ -43,7 +43,7 @@ FILLER = set("""
 a an the me i want need am looking for find show get buy some something please can you
 do have any of my in on with at by is are available stock only size fit sleeve sleeves
 colour color rupees rs inr and but ones one to wear most affordable cheapest cheap price
-priced budget lowest first give options products items what your got there list rise length
+priced budget lowest first give options products items what your got there list rise length pair
 """.split())
 
 
@@ -55,7 +55,9 @@ def parse(text):
     text = re.sub(r"\b(\d+)\.(\d{1,3})k\b", lambda m: m[1] + m[2].ljust(3, "0"), text)
     text = re.sub(r"\b(\d+)k\b", r"\g<1>000", text)
     text = re.sub(r"-(?=sleeve|fit|rise|length|white|quarter|embroidered)", " ", text)
-    text = text.replace("three quarter", "three-quarter").replace("non ", "not ")
+    text = text.replace("three quarter", "three-quarter").replace("3/4", "three-quarter")
+    text = re.sub(r"\bnon ", "not ", text)
+    text = text.replace("without any ", "without ").replace("that is ", " ")
     text = re.sub(r"\bnot (?:the )?expensive(?: ones)?\b", "cheap", text)
     if re.search(r"\bnot (?:too )?flashy\b", text):
         q.simple = True
@@ -77,11 +79,12 @@ def parse(text):
 
     text = re.sub(r"\b(?:that |which )?costs? (?=under|below|less than|up to|more than)", "", text)
     text = text.replace("not in ", "not ")
+    text = re.sub(r"\b(?:nothing|not|no) (?:over|above)\b", "up to", text)
     text = re.sub(r"\bbetween (\d+) and (\d+)\b", r"at least \1 up to \2", text)
     text = re.sub(r"\b(\d{3,}) *(?:-|to) *(\d{3,})\b", r"at least \1 up to \2", text)
     text = re.sub(r"\b(\d+) (?:or less|max)\b", r"up to \1", text)
     text = re.sub(r"(?<!\w)(under|below|less than|cheaper than|up to|upto|at most|max(?:imum)?|"
-                  r"within|no more than|budget(?: of)?|above|over|more than|at least|[<>]=?)"
+                  r"within|no more than|budget(?: of| is)?|above|over|more than|at least|[<>]=?)"
                   r"\s*(\d+)\b(?!\.\d)", price, text)
 
     def option(key, value):
@@ -94,7 +97,7 @@ def parse(text):
         option("inseam" if axis in {"inseam", "length", "l"} else "waist", value)
         return " "
 
-    text = re.sub(r"\b(\d{2}) (waist|inseam)\b(?! *\d)", r"\2 \1", text)
+    text = re.sub(r"\b(\d{2}) (?:inch(?:es)? )?(waist|inseam)\b(?! *\d)", r"\2 \1", text)
     text = re.sub(r'\b(waist|inseam|length|w|l) *(?:size *)?(\d{2})\b(?: *inches| *in\b|")?', inches, text)
     if re.search(r"\b(?:trousers?|pants?)\b", text):
         text = re.sub(r"\b(\d{2}) *[x×] *(\d{2})\b", r"waist \1 inseam \2", text)

@@ -10,12 +10,14 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = json.loads((ROOT / "data/catalog.json").read_text(encoding="utf-8"))
 
 
-def reference(category, color=None, size=None, under=None, **filters):
+def reference(category, color=None, size=None, under=None, fabric=None, **filters):
     found = []
     for p in RAW:
         # Use legacy description evidence independently of the app's title parser.
         description = p["description"].lower()
         if not re.search(rf"\b{category}\b", p["title"].lower()):
+            continue
+        if fabric and fabric not in p["attributes"].get("material", description).split():
             continue
         for v in p["variants"]:
             if v["stock"] < 1 or (under is not None and v["price"] >= under):
@@ -61,6 +63,16 @@ def cases():
     yield "can you show me a size L maroon kurta?", reference("kurta", "maroon", "L")
     yield "cheapest dress with sequins", reference("dress", embellishment="sequin")
     yield "under 2k, navy pants waist 32", reference("trousers", "navy", waist=32, under=2000)
+    yield "What is the cheapest pair of formal trousers in a 32 waist?", reference("trousers", waist=32, occasion="formal")
+    yield "shirt in XL, white please. Budget is Rs.1500", reference("shirt", "white", "XL", 1501)
+    yield "trousers waist 34, 32 inch inseam", reference("trousers", waist=34, inseam=32)
+    yield "Is it possible to order a black dress in medium for less than 3000?", reference("dress", "black", "M", 3000)
+    yield "navy shirts in L, nothing over 1800", reference("shirt", "navy", "L", 1801)
+    yield "cheapest black trousers with a 34 inch waist", reference("trousers", "black", waist=34)
+    yield "cotton kurta size L", reference("kurta", size="L", fabric="cotton")
+    yield "half sleeve cotton shirts L", reference("shirt", size="L", fabric="cotton", sleeve="half")
+    yield "show me linen shirts", reference("shirt", fabric="linen")
+    yield "kurta but not embroidered", sorted(reference("kurta", work="plain") + reference("kurta", work="printed"))
 
 
 # Manually chosen sections, including two articles without subheadings.
@@ -81,6 +93,10 @@ HELP = {
     "I picked the wrong size, can I get a bigger one?": ("returns-exchanges#exchanging-for-a-different-size", "7 days"),
     "How long before you send my parcel out?": ("delivery-timelines#standard-delivery", "24 hours"),
     "Can I combine two coupons?": ("offers-coupons#using-a-coupon", "One coupon"),
+    "How do I get in touch?": ("contact", "help@nushop.in"),
+    "What if my package contains the wrong item?": ("damaged-item#what-to-do", "photo"),
+    "What forms of payment do you take?": ("payment-methods#what-we-accept", "UPI"),
+    "Do prices include shipping or do I pay extra?": ("delivery-charges#when-delivery-is-free", "999"),
 }
 UNKNOWN = ["Where is my order?", "Do you ship to Nepal?", "Is gift wrapping available?",
            "Can I pay with PayPal?", "What is your warranty?", "Are returns free?",

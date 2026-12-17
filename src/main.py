@@ -28,7 +28,7 @@ def answer(text):
     q = parse(text)
     if q.unknown:
         if q.include or q.options:
-            return Answer("clarify", "I couldn't verify these terms: " + ", ".join(q.unknown)
+            return Answer("clarify", q.summary() + "\nI couldn't verify these terms: " + ", ".join(q.unknown)
                           + ". Could you rephrase your search?")
         message = "I couldn't verify that from the catalog or current help articles."
         if re.search(r"\b(order|refund|tracking)\b", text.lower()):
@@ -57,6 +57,7 @@ def display(result):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("message", nargs="?")
     args = parser.parse_args()
