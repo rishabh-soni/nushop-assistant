@@ -16,6 +16,31 @@ def intent(**fields):
 
 @patch("src.model.propose")
 class HybridTests(unittest.TestCase):
+    def test_compact_currency_reaches_model_verbatim(self, propose):
+        for text, amount, strict, expected in [
+            ("dress under 700rs", 700, True, "empty"),
+            ("dress below 1,200INR", 1200, True, "empty"),
+            ("dress up to 1.2kRs", 1200, False, "products"),
+        ]:
+            with self.subTest(text=text):
+                propose.reset_mock()
+                propose.return_value = intent(category="dress", max_price=amount, strict_max=strict)
+                reply = answer(text, "local")
+                propose.assert_called_once_with(text, "local")
+                self.assertEqual((reply.route, reply.kind), ("local", expected))
+                self.assertEqual(reply.rows, answer(text).rows)
+
+    def test_bad_compact_price_cannot_relax_budget(self, propose):
+        for amount, strict in [(None, False), (1200, False), (1800, True)]:
+            propose.return_value = intent(category="dress", max_price=amount, strict_max=strict)
+            reply = answer("dress under 1200rs", "local")
+            self.assertEqual(reply.kind, "empty")
+            self.assertIn("price disagreed", reply.route)
+        propose.side_effect = TimeoutError()
+        reply = answer("dress up to 1200rs", "local")
+        self.assertIn("unavailable", reply.route)
+        self.assertEqual(reply.rows[0]["price"], 1200)
+
     def test_direct_queries_skip_model(self, propose):
         for text in ["navy shirt L under 1500", "is delivery free", "where is my order",
                      "are returns free?", "shirt size M and XL"]:

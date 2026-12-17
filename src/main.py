@@ -28,15 +28,15 @@ def answer(text, mode="rules"):
         return Answer("help", source.body, source=source)
     if re.search(r"\b(?:is (?:this|that one|it) available|do you have this)\b", text.lower()):
         return Answer("clarify", "Which item do you mean? Include the product and size in one message.")
-    q = parse(text)
+    hybrid = mode in ("openai", "local")
+    q = parse(text, normalize_currency=not hybrid)
     route = "rules"
-    if q.unknown and mode in ("openai", "local"):
+    if q.unknown and hybrid:
         from .model import resolve
         proposal, route = resolve(text, q, mode)
         if isinstance(proposal, Section):
             return Answer("help", proposal.body, source=proposal, route=route)
-        if proposal:
-            q = proposal
+        q = proposal or parse(text)
     result = shopping_reply(text, q)
     result.route = route
     return result

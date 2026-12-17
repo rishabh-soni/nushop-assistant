@@ -9,7 +9,7 @@ A trouser number means waist in inches unless marked as inseam. Colours are lite
 ## How a message flows
 
 1. The CLI and local web page call the same answer function. A help topic routes to a current Markdown section. The reply quotes its contents and carries article, version, section and URL. Articles without a heading use the page itself.
-2. A small parser checks known terms and numeric constraints. If wording remains unresolved, a hybrid can ask an LLM to extract intent directly from the original message. The model sees neither the parser output nor a list of what we sell. Pydantic validates the schema, then Python checks product names, attributes and measurements against the text. An explicit price cap in the original parse takes precedence.
+2. A small parser checks known terms and numeric constraints. If wording remains unresolved, a hybrid can ask an LLM to extract intent directly from the original message. The model sees neither the parser output nor a list of what we sell. Pydantic validates the schema, then Python checks product names, attributes and measurements against the text. For compact currency amounts the model supplies the price and comparison first. Python checks them independently because changing “under” to “up to” can admit an ineligible product. A disagreement falls back to the verified rules result.
 3. An absent category or unverified attribute gets an explanation. For a compound product name ending in a stocked category, I can offer a clearly labelled switch if the remaining filters match. I never put the alternative in the result list. A supported search with no eligible variant gets an empty result. A genuinely unclear request gets a question.
 
 ## Why these choices

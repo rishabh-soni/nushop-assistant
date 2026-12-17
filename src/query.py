@@ -54,10 +54,12 @@ priced budget lowest first give options products items what your got there list 
 """.split())
 
 
-def parse(text):
+def parse(text, *, normalize_currency=True):
     q = Query()
-    # Strip currency suffixes before normalising grouped amounts and k notation.
-    text = re.sub(r"(\dk?)\s*(?:rs|inr|rupees?)\b\.?", r"\1 ", text.lower())
+    text = text.lower()
+    if normalize_currency:
+        # Offline parsing and independent verification of model prices.
+        text = re.sub(r"(\dk?)\s*(?:rs|inr|rupees?)\b\.?", r"\1 ", text)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = re.sub(r"\bi['’]m\b", "i am", text)
     text = re.sub(r"\b(?:won['’]t|doesn['’]t|mustn['’]t|shouldn['’]t|will not|does not|not) "

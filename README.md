@@ -1,6 +1,6 @@
 # NuShop shopping assistant
 
-The same Python function answers a single shopping or policy question in the CLI and browser. The rules baseline works offline. In hybrid mode only unresolved wording goes to an LLM. Python chooses variants, prices, stock and policy text in every mode.
+The same Python function answers a single shopping or policy question in the CLI and browser. The rules baseline works offline. In hybrid mode an LLM interprets unresolved wording, including compact amounts like `700rs`. Python chooses variants, prices, stock and policy text in every mode.
 
 ## Run from the project root
 
@@ -20,6 +20,7 @@ python -m eval.run
 **OpenAI hybrid** uses GPT-4.1 mini. Set `OPENAI_API_KEY` in your environment or copy `.env.example` to `.env` and fill in your own key. Keep it private. Running these commands sends unresolved messages and a fixed prompt/schema to OpenAI and may incur API charges. Catalog records and articles stay local.
 
 ```sh
+python -m src.main --mode openai "dress under 700rs"
 python -m src.main --mode openai "I want to buy a tshirt L size under 1000 rs"
 python -m src.main --mode openai "Is it possible to order a black dress in medium for less than 3000?"
 python -m eval.run --modes rules openai
@@ -45,6 +46,8 @@ Open [NuShop](http://127.0.0.1:8765/). The form starts in local mode. Start Qwen
 With no message argument the CLI reads standard input. Try `Get-Content data/dev_queries.txt | python -m src.main` in PowerShell or `python -m src.main < data/dev_queries.txt` in a POSIX shell. Each line is independent, including lines marked `chain:`.
 
 ## Understanding availability
+
+For `dress under 700rs`, the hybrid sends the original words to the model and converts its amount and strict comparison to a ₹699 ceiling. Python independently checks the price before filtering. If the model changes the amount or comparison, the response identifies the rules fallback. Rules-only mode stays offline. For a boundary check, compare `dress under 1200rs` with `dress up to 1200rs`. Only the latter includes the ₹1,200 dress.
 
 The model reads the raw shopper message independently of the catalog. It extracts a category, attributes, exclusions, sizes and price bounds, or identifies a policy question, ambiguity or unsupported request. The inventory check happens in Python. There is no list of unsupported products in the prompt.
 

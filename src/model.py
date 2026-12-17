@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 
 from .help import lookup, unsupported
 from .catalog import CATEGORIES, FIELDS
-from .query import ALIASES, Query
+from .query import ALIASES, Query, parse
 
 
 class Interpretation(BaseModel):
@@ -78,11 +78,17 @@ def propose(text, mode):
     if mode == "openai":
         url = "https://api.openai.com/v1/chat/completions"
         headers["Authorization"] = "Bearer " + api_key()
+    prompt = PROMPT
+    if re.search(r"\d[^\W\d_]", text):
+        prompt += ("Interpret amounts with attached currency units. Put prices only in price fields. "
+                   "For an inclusive ceiling (up to, at most) set strict_max=false. "
+                   "For an exclusive ceiling (under, below) set strict_max=true. "
+                   "Do not convert other currencies or measurements to rupees.")
     body = {
         "model": "gpt-4.1-mini" if mode == "openai" else "qwen2.5-1.5b",
         "temperature": 0,
         "max_tokens": 240,
-        "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
+        "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": text}],
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "interpretation", "strict": True, "schema": Interpretation.model_json_schema()
         }},
@@ -210,6 +216,19 @@ def resolve(text, original, mode):
     except OSError:
         return None, "rules (model unavailable)"
 
+    # Check compact amounts only after the model has interpreted the raw text.
+    verified = parse(text)
+    if (original.minimum, original.maximum) != (verified.minimum, verified.maximum):
+        maximum = proposal.max_price
+        if maximum is not None:
+            maximum -= int(proposal.strict_max)
+        if (proposal.intent != "search" or maximum != verified.maximum
+                or proposal.min_price != verified.minimum):
+            return None, "rules (model price disagreed)"
+        candidate = validate_search(text, verified, proposal)
+        if candidate:
+            return replace(candidate, maximum=maximum, minimum=proposal.min_price), mode
+        return None, "rules (invalid model filters)"
     if proposal.intent == "policy" and proposal.topic:
         section = lookup(proposal.topic)
         if section and not (original.include or original.options):
