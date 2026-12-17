@@ -68,12 +68,19 @@ ROUTES = [
 ]
 
 
-def lookup(text):
+def unsupported(text):
     text = text.lower()
     if re.search(r"\b(?:where is|track my|status|rude|international|abroad|ship to|"
                  r"deliver to|warranty|gift|phone number|paypal|change (?:my )?address)\b", text):
-        return None
+        return True
     if re.search(r"\breturns?\b", text) and re.search(r"\b(free|fees?|costs?|charges?)\b", text):
+        return True
+    return False
+
+
+def lookup(text):
+    text = text.lower()
+    if unsupported(text):
         return None
     if re.search(r"\b(?:size (?:guide|chart)|what size|measurements?|chest|bust|how does .* fit)\b", text):
         if "trouser" in text or "pant" in text:
