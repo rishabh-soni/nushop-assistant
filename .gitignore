@@ -5,3 +5,4 @@ __pycache__/
 *.log
 *.zip
 study/
+.streamlit/secrets.toml

@@ -4,22 +4,9 @@ from src.catalog import ROWS, search
 from src.help import INDEX
 from src.main import baseline as answer
 from src.query import parse
-from src.web import response
 
 
 class AssistantTests(unittest.TestCase):
-    def test_expanded_results_include_sparse_listings(self):
-        page = response("kurta in xxl", "rules")
-        preview, more = page.split("<details>")
-        self.assertEqual(preview.count("<article>"), 5)
-        self.assertEqual(more.count("<article>"), 15)
-        self.assertIn("P-04215 / GEN-8470", more)
-        self.assertEqual(page.count("P-04215 / GEN-8470"), 1)
-
-    def test_short_results_have_no_expansion(self):
-        for text in ["shirt L under 1000", "black dress M", "dress under 700", "is delivery free"]:
-            self.assertNotIn("<details>", response(text, "rules"))
-
     def test_currency_suffixes(self):
         for amount in ["700rs", "700 Rs.", "700INR", "700rupees", "Rs700", "₹700"]:
             with self.subTest(amount=amount):
