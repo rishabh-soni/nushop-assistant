@@ -73,7 +73,7 @@ def propose(text):
     if not key:
         raise ModelError("missing OPENAI_API_KEY")
     body = {
-        "model": "gpt-4.1-mini", "temperature": 0, "max_tokens": 240,
+        "model": "gpt-4.1", "temperature": 0, "max_tokens": 240,
         "messages": [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
         "response_format": {"type": "json_schema", "json_schema": {
             "name": "interpretation", "strict": True, "schema": Interpretation.model_json_schema()

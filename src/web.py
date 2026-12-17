@@ -81,7 +81,7 @@ class Handler(BaseHTTPRequestHandler):
         self.render(text, content)
 
     def render(self, text, content, mode="openai"):
-        labels = {"openai": "GPT-4.1 mini", "rules": "Rules only · offline"}
+        labels = {"openai": "GPT-4.1", "rules": "Rules only · offline"}
         choices = "".join(f'<option value="{k}" {"selected" if k == mode else ""}>{v}</option>'
                           for k, v in labels.items())
         page = PAGE.substitute(query=escape(text), content=content, choices=choices).encode()

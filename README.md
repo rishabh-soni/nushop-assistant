@@ -1,6 +1,6 @@
 # NuShop shopping assistant
 
-GPT-4.1 mini interprets every valid submission first. Python verifies filters, searches the catalog and quotes current help sections. Rules are also available offline and take over when the model is unavailable or its proposal fails validation.
+GPT-4.1 interprets every valid submission first. Python verifies filters, searches the catalog and quotes current help sections. Rules are also available offline and take over when the model is unavailable or its proposal fails validation.
 
 ## Run
 
@@ -48,7 +48,7 @@ With no message argument, the CLI accepts one question per line from standard in
 
 ## Results
 
-The full offline run covered 238 messages. The smaller comparison used six live GPT interpretations. The final validator was tested by replaying those responses after a boundary error was found. There is no full 238-message score for the GPT-first path.
+The full offline run covered 238 messages. The smaller comparison used six live GPT-4.1 mini interpretations recorded before the switch to GPT-4.1. The final validator was tested by replaying those responses after a boundary error was found. There is no full 238-message score for the GPT-first path.
 
 | Six-message check | Rules | GPT with final validation |
 |---|---|---|

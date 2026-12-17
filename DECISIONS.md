@@ -8,7 +8,7 @@ A trouser number means waist in inches unless marked as inseam. Colours are lite
 
 ## How a message flows
 
-1. The CLI and web form share one entry point. After a length check, GPT-4.1 mini reads the raw message and proposes a search, policy topic, clarification or unsupported intent. Pydantic checks the structure. No catalog or help content is needed in the prompt.
+1. The CLI and web form share one entry point. After a length check, GPT-4.1 reads the raw message and proposes a search, policy topic, clarification or unsupported intent. Pydantic checks the structure. No catalog or help content is needed in the prompt.
 2. For search, Python builds a query from the proposed fields. It independently checks literal constraints against the shopper's words. When the amount agrees but the comparison is wrong, the explicit boundary wins and the correction is visible. Missing filters or changed amounts trigger the offline fallback.
 3. The catalog decides which variants qualify. For an unlisted compound category, the assistant can offer a clearly labelled change to a related category if the remaining filters still match. The alternative never appears among exact results.
 4. For policies, the model selects a topic and the app returns a current section with its citation. Personal tracking requests are outside the available data. Clarifications ask the shopper for a complete request.
@@ -20,7 +20,7 @@ There are 537 rows. A scan is easy to audit, and semantic similarity cannot enfo
 
 There are just 22 current help sections. An explicit topic map and verbatim extracts keep links and facts together. Filtering on current status removes the obsolete 14-day policy. The web demo links to the bundled sections as well as the supplied URLs because the store is fictional. I kept retrieval local because a small topic map is easy to inspect and answers need exact citations.
 
-The original rules-first router could decide it understood a query before a model ever saw it. A rewrite step still lost products outside the store vocabulary. I chose GPT-4.1 mini for structured extraction on every message. Product and attribute names stay open, while policy topics are limited to supported subjects. The extra latency and API usage are real costs. Rules-only mode offers a reproducible comparison and a private offline option.
+The original rules-first router could decide it understood a query before a model ever saw it. A rewrite step still lost products outside the store vocabulary. I chose GPT-4.1 for structured extraction on every message. Product and attribute names stay open, while policy topics are limited to supported subjects. The extra latency and API usage are real costs. Rules-only mode offers a reproducible comparison and a private offline option.
 
 ## Trade-offs and failure modes
 
