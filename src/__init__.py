@@ -1,0 +1,1 @@
+"""NuShop single-message assistant."""
