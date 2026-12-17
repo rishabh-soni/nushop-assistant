@@ -52,6 +52,7 @@ def parse(text):
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text.lower())
     text = re.sub(r"(?:'|’)s\b", "", text)
     text = re.sub(r"\b(?:rs\.?|inr)\s*(?=\d)|₹", " ", text)
+    text = re.sub(r"\b(\d+)\.(\d{1,3})k\b", lambda m: m[1] + m[2].ljust(3, "0"), text)
     text = re.sub(r"\b(\d+)k\b", r"\g<1>000", text)
     text = re.sub(r"-(?=sleeve|fit|rise|length|white|quarter|embroidered)", " ", text)
     text = text.replace("three quarter", "three-quarter").replace("non ", "not ")
@@ -74,7 +75,9 @@ def parse(text):
             q.maximum = min(q.maximum, value) if q.maximum is not None else value
         return " "
 
+    text = text.replace("not in ", "not ")
     text = re.sub(r"\bbetween (\d+) and (\d+)\b", r"at least \1 up to \2", text)
+    text = re.sub(r"\b(\d{3,}) *(?:-|to) *(\d{3,})\b", r"at least \1 up to \2", text)
     text = re.sub(r"\b(\d+) (?:or less|max)\b", r"up to \1", text)
     text = re.sub(r"(?<!\w)(under|below|less than|cheaper than|up to|upto|at most|max(?:imum)?|"
                   r"within|no more than|budget(?: of)?|above|over|more than|at least|[<>]=?)"
@@ -90,6 +93,7 @@ def parse(text):
         option("inseam" if axis in {"inseam", "length", "l"} else "waist", value)
         return " "
 
+    text = re.sub(r"\b(\d{2}) (waist|inseam)\b(?! *\d)", r"\2 \1", text)
     text = re.sub(r'\b(waist|inseam|length|w|l) *(?:size *)?(\d{2})\b(?: *inches| *in\b|")?', inches, text)
     if re.search(r"\b(?:trousers?|pants?)\b", text):
         text = re.sub(r"\b(\d{2}) *[x×] *(\d{2})\b", r"waist \1 inseam \2", text)
