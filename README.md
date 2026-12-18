@@ -30,7 +30,9 @@ Compare both modes on a six-message sample. With a key this makes six API reques
 python -m eval.run --sample --modes rules openai
 ```
 
-For the full paired evaluation, `python -m eval.run --modes rules openai` makes up to 238 API requests. Model outputs can vary. Check the route labels before interpreting a score. A missing key, provider failure or invalid proposal produces a labelled rules fallback. A corrected price comparison is labelled separately.
+With the default GPT-4.1 model, `python -m eval.run --modes rules openai` makes up to 238 API requests. Model outputs can vary. Check the route labels before interpreting a score. A missing key, provider failure or invalid proposal produces a labelled rules fallback. A corrected price comparison is labelled separately.
+
+To repeat the **GPT-4.1 mini** comparison below, use a separate checkout, change the request's `"model"` value in [src/model.py](src/model.py) from `"gpt-4.1"` to `"gpt-4.1-mini"`, then run `python -m eval.run --modes rules openai` with your own key. The evaluator reports the original, conversational and availability groups separately.
 
 ## More ways to try it
 
@@ -63,34 +65,42 @@ Verify the sign-in screen while viewer access is restricted. To allow reviewers 
 
 ## Results
 
-The full offline run covered 238 messages. The smaller comparison used six live GPT-4.1 mini interpretations recorded before the switch to GPT-4.1. Those six responses were replayed after a boundary error was found. There is no full 238-message score for the deployed GPT-4.1 model.
+**GPT-4.1 mini with Python validation passed 237/238 development cases (99.58%).** Offline rules passed 211/238 (88.66%). The CLI and Streamlit default to **GPT-4.1**. The full model has no 238-case score.
 
-| Earlier six-message check | Rules | GPT with price validation |
-|---|---|---|
-| Black dress, medium, under ₹3,000 | Correct | Corrected comparison, correct item |
-| T-shirt in L under ₹1,000 | Asked to rephrase | Corrected comparison, unavailable |
-| Navy shirt in L below ₹1,500 | Correct empty result | Correct empty result |
-| When to send a purchase back | Gave refund timing | Cited return window |
-| Personal tracking update | Gave generic tracking timing | Declined |
-| Availability of an unspecified item | Asked for item | Asked for item |
-| **Expected outcomes** | **3/6** | **6/6 on replay** |
+### Same 238 questions, three runs
 
-GPT interpreted two strict ceilings as inclusive. The validator now preserves the other filters when the original amount agrees and enforces the explicit comparison. An altered or missing amount triggers fallback. These six development cases expose particular behaviours and cannot estimate general accuracy.
+Both live runs used GPT-4.1 mini (`gpt-4.1-mini-2025-04-14`). The evaluation changed only the model ID in each version of the app. The earlier run used `93a4bdc` and the latest used the pipeline in `090f8c0`. Each question counts once in the total.
 
-| Offline rules evaluation | Result |
-|---|---:|
-| Invalid rows shown on original searches | 0/520 |
-| Expected rows recovered | 520/521 |
-| Exact search replies, including empty replies | 180/181 |
-| Correct empty replies | 83/83 |
-| Original policy section and key fact | 19/20 |
-| Additional conversational search and policy replies | 0/10 and 0/5 |
-| Unsupported questions declined across both sets | 10/10 |
-| Unlisted categories or attributes recognised | 0/9 |
-| Vague requests clarified | 2/3 |
+| Case type | Rules only | GPT-4.1 mini · earlier | GPT-4.1 mini · latest |
+|---|---:|---:|---:|
+| Exact search replies, including empty results | 180/191 | 190/191 | 191/191 |
+| Correct help section and key fact | 19/25 | 18/25 | 25/25 |
+| Unsupported questions declined | 10/10 | 10/10 | 9/10 |
+| Unlisted products or attributes identified | 0/9 | 9/9 | 9/9 |
+| Vague requests clarified | 2/3 | 2/3 | 3/3 |
+| **Total** | **211/238** | **229/238** | **237/238** |
 
-The reference independently enumerates raw variants, using descriptions for sparse options. The app uses legacy titles. Invalid rows disagree on eligibility, price, product ID, SKU or stock. Recovery ignores ordering. Exact replies require the expected type and complete ordered list, including expandable rows. Policy checks compare the section URL and a key phrase. Availability checks require the missing term and zero product rows.
+The latest run recovered all nine earlier misses, including seven policy questions. One previously correct answer regressed. For “Can I rent a suit?” the assistant asked which item the shopper meant. The shopper had named the item, and the supplied data says nothing about rentals. The expected reply was to acknowledge that gap.
 
-The original set includes 159 templated searches, while the additional cases deliberately test difficult wording. The offline baseline often asks for clarification even when the shopper was specific. In GPT mode, unexplained terms also trigger clarification before the app shows any variants. This protects unfamiliar requirements but can reject harmless wording. Zero invalid rows alone would hide this failure.
+A policy answer must include the expected section URL and key fact. An unavailable reply must identify the missing product or attribute and show no products. A vague request must trigger clarification without product rows.
+
+### Search checks
+
+| Within the 191 searches | Rules only | GPT-4.1 mini · earlier | GPT-4.1 mini · latest |
+|---|---:|---:|---:|
+| Correct empty replies | 83/84 | 84/84 | 84/84 |
+| Expected variant appearances recovered | 520/627 | 618/627 | 627/627 |
+| Invalid variant appearances returned | 0/520 | 0/618 | 0/627 |
+
+The reference independently checks raw records, using descriptions for sparse options where the app uses titles. Exact search requires the correct reply type and the full ordered list of price, product ID, SKU and stock, including rows behind **Show More**. A variant counts each time it appears across queries. Rules returned zero invalid rows but missed 107 expected appearances. That is why the evaluation measures both errors and omissions.
+
+### Latest GPT-4.1 mini run
+
+- **Routing.** All 238 requests used the model, with 97 direct interpretations, 141 price comparison corrections and zero rules fallbacks. Replaying the original operators would have admitted four extra ₹1,000 variants across four strict “under ₹1,000” searches.
+- **Latency.** Median 1.57 seconds and 95th percentile 2.02 seconds per request, including network time, with two concurrent workers.
+- **Usage.** 203,576 input tokens, zero cached input tokens and 14,520 output tokens. At the rates used for this run (USD 0.40 per million input tokens and USD 1.60 per million output tokens), the estimated cost was **$0.1047 total**, about $0.00044 per message.
+- **Regression tests.** All 38 offline tests passed separately. They are excluded from the 238-message score.
+
+These are development results from one pass per version. The set includes 159 template-generated searches. On the other 79 messages, rules passed 52 and the latest mini run passed 78. Results can vary across runs and on unseen questions.
 
 See [DECISIONS.md](DECISIONS.md) for the design and trade-offs. Keep the data and solution private.

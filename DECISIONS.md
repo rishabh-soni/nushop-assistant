@@ -22,11 +22,15 @@ There are just 22 current help sections. An explicit topic map and verbatim extr
 
 The original rules-first router could decide it understood a query before a model ever saw it. A rewrite step still lost products outside the store vocabulary. I chose GPT-4.1 for structured extraction on every message. Product and attribute names stay open, while policy topics are limited to supported subjects. The extra latency and API usage are real costs. Rules-only mode offers a reproducible comparison and a private offline option.
 
-## Trade-offs and failure modes
+## Evaluation, trade-offs and failure modes
 
-The six-message check exposed two incorrect inclusive ceilings. Keeping a verified category while correcting the operator avoided losing the distinction between a T-shirt and a shirt. The cost of checking leftover words is unnecessary clarification. A modifier misclassified as conversational language can still slip through. A valid object can still misunderstand a new fabric or select a related but unhelpful policy. The offline fallback is particularly weak on indirect questions. I would track false matches, citation relevance, comparison corrections and fallback rates separately.
+The full development comparison used **GPT-4.1 mini** to limit API cost. The default app uses **GPT-4.1**, which has no full-suite score. Mini with Python validation passed 237/238 cases (99.58%), up from 229/238 in the earlier run. Rules passed 211/238. The latest mini run cost an estimated $0.1047 with a median latency of 1.57 seconds. The [results](README.md#results) include the breakdown and 38 separate regression tests.
 
-Most original searches are templated. The README reports the 238-message offline baseline. Six model outputs replayed after a validator change are development evidence, far too little for a general accuracy claim. I skipped conversation memory, persona settings, Docker, dedicated Hinglish support and typo correction to prioritize exact matches.
+**Price safety.** With mini, all 191 searches matched the expected replies. Python corrected 141 price comparisons. Replaying the original operators would have added four invalid ₹1,000 variants. Inventory masked the other differences. Keeping the check matters because tomorrow’s catalog could have more products exactly at the limit. Rules returned no invalid rows either, but missed 107 of 627 expected variant appearances.
+
+**Knowing when to stop.** After routing topics directly to current sections, policy answers improved from 18/25 to 25/25. Mini correctly declined 9/10 unsupported questions, down from 10/10. For “Can I rent a suit?” mini asked which item the shopper meant. The item was clear. The store’s rental policy was unknown. I would monitor unnecessary clarifications separately from unsupported claims, missed constraints and fallback rates.
+
+The set includes 159 templated searches and was visible during development. A single pass cannot establish performance on unfamiliar wording. Checking leftover words can reject harmless phrasing, while a modifier mistaken for conversational language can still slip through. I prioritised exact matches over conversation memory, personas, Docker, dedicated Hinglish support and typo correction.
 
 ## Next two weeks
 
